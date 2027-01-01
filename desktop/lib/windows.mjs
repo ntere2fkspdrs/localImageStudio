@@ -59,7 +59,7 @@ export class WindowManager {
       height: 900,
       minWidth: 960,
       minHeight: 600,
-      title: "ima2",
+      title: "Image Studio",
       titleBarStyle: process.platform === "darwin" ? "hiddenInset" : process.platform === "win32" ? "hidden" : "default",
       trafficLightPosition: TRAFFIC_LIGHT_POSITION,
       ...(process.platform === "win32" ? { titleBarOverlay: TITLE_BAR_OVERLAY, autoHideMenuBar: true } : {}),
@@ -120,7 +120,7 @@ export class WindowManager {
       minimizable: false,
       maximizable: false,
       fullscreenable: false,
-      title: "ima2 Settings",
+      title: "Image Studio Settings",
       titleBarStyle: process.platform === "darwin" ? "hiddenInset" : "default",
     }));
     this.settings = win;

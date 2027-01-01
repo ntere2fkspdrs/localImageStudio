@@ -1,14 +1,14 @@
 /** The generation panel: every control for a run, over the results. Minimises to a slim bar. */
 import { useEffect, useRef, useState, type DragEvent } from "react";
-import { ArrowUp, ChevronDown, Gauge, ImagePlus, Layers, Loader2, Maximize2, RectangleHorizontal, Sparkles, X } from "lucide-react";
+import { ArrowUp, ChevronDown, Gauge, ImagePlus, Layers, Loader2, Maximize2, Sparkles, X } from "lucide-react";
 import { Choice, Menu } from "./Menu.tsx";
 import { PromptBox, type PromptHandle } from "./PromptBox.tsx";
 import { MODELS, RATIOS, RESOLUTIONS, modelById, sizeFor, usd } from "./models.ts";
 import { readable } from "./prompt.ts";
-import { addFiles, draftPrice, draftProblem, editDraft, editSettings, generate, getState, minimisePanel, notify, openPanel, removeRef, renameRef, useAsReference, useStudio } from "./store.ts";
+import { addFiles, costQuestion, draftPrice, draftProblem, editDraft, editSettings, generate, getState, minimisePanel, notify, openPanel, removeRef, renameRef, useAsReference, useStudio } from "./store.ts";
 
 export const DRAG_RESULT = "application/x-studio-result";
-const EFFORT: Record<string, string> = { low: "Low", medium: "Medium", high: "High", xhigh: "Extra high", max: "Max" };
+export const EFFORT: Record<string, string> = { low: "Low", medium: "Medium", high: "High", xhigh: "Extra high", max: "Max" };
 
 const wanted = (event: DragEvent) => event.dataTransfer.types.includes("Files") || event.dataTransfer.types.includes(DRAG_RESULT);
 function dropped(event: DragEvent): void {
@@ -39,19 +39,21 @@ function Bar() {
 }
 
 function Open() {
-  const draft = useStudio((s) => s.draft), uploading = useStudio((s) => s.uploading), settings = useStudio((s) => s.settings);
+  const draft = useStudio((s) => s.draft), uploading = useStudio((s) => s.uploading);
   const [hovered, setHovered] = useState<string | null>(null);
   const [over, setOver] = useState(false);
-  const [asking, setAsking] = useState(false);
+  const [asked, setAsking] = useState(false);
   const prompt = useRef<PromptHandle>(null), file = useRef<HTMLInputElement>(null);
   const model = modelById(draft.model), price = draftPrice(draft), problem = draftProblem(draft), size = sizeFor(draft.ratio, draft.resolution);
+
+  const question = asked ? costQuestion(draft) : null;
 
   useEffect(() => { prompt.current?.focus(); }, []);
   useEffect(() => { setAsking(false); }, [draft]);
 
   const submit = () => {
     if (problem) { notify(problem); return; }
-    if (price === null ? !settings.skipUnknownPrice : price > settings.confirmAbove) { setAsking(true); return; }
+    if (costQuestion(draft)) { setAsking(true); return; }
     void generate();
   };
 
@@ -82,9 +84,9 @@ function Open() {
 
       <PromptBox handle={prompt} value={draft.template} refs={draft.refs} hovered={hovered} onHover={setHovered} onSubmit={submit} onChange={(template) => editDraft({ template })} />
 
-      {asking && (
+      {question && (
         <div className="confirm" role="alertdialog" aria-label="Confirm cost">
-          <p>{price === null ? `fal bills ${model.name} by usage, so the exact price isn't known before it runs.` : `This run costs ${usd(price)}, above your ${usd(settings.confirmAbove)} limit.`}</p>
+          <p>{question}</p>
           <div>
             {price === null && <button type="button" className="text-button" onClick={() => { editSettings({ skipUnknownPrice: true }); setAsking(false); void generate(); }}>Generate and don't ask again</button>}
             <button type="button" className="text-button" onClick={() => setAsking(false)}>Cancel</button>
@@ -100,7 +102,7 @@ function Open() {
               <span className="model-row"><span>{m.name}<em>{m.priceHint}</em></span><small>{m.blurb}</small></span>
             </Choice>))}
           </Menu>
-          <Menu up label="Aspect ratio" trigger={<><RectangleHorizontal size={16} />{draft.ratio}</>}>{(close) => RATIOS.map((ratio) => (
+          <Menu up label="Aspect ratio" trigger={<><Shape ratio={draft.ratio} />{draft.ratio}</>}>{(close) => RATIOS.map((ratio) => (
             <Choice key={ratio} on={ratio === draft.ratio} onPick={() => { editDraft({ ratio }); close(); }}><Shape ratio={ratio} />{ratio}</Choice>))}
           </Menu>
           <Menu up label="Resolution" trigger={<><Maximize2 size={16} />{draft.resolution}</>}>{(close) => RESOLUTIONS.map((resolution) => {
@@ -118,7 +120,7 @@ function Open() {
         </div>
         <div className="go">
           <span className="price" title={`${draft.count} at ${size.width} × ${size.height}`}>{price === null ? "Price varies" : usd(price)}</span>
-          <button type="button" className="go-button" aria-label="Generate" title={problem ?? "Generate (⌘ Enter)"} aria-disabled={problem !== null} onClick={submit}><ArrowUp size={20} /></button>
+          <button type="button" className="go-button" aria-label="Generate" title={problem ?? "Generate (⌘ Enter)"} aria-disabled={problem !== null} onClick={(e) => { if (e.detail < 2) submit(); }}><ArrowUp size={20} /></button>
         </div>
       </div>
     </section>

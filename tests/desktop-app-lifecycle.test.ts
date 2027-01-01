@@ -229,7 +229,7 @@ describe("desktop background-mode wiring", () => {
 
   it("keeps the tray Open action reachable when the server is down", () => {
     const tray = readFileSync("desktop/lib/tray.mjs", "utf8");
-    assert.match(tray, /label: "Open ima2", click: \(\) => this\.actions\.openApp\(\) \}/);
+    assert.match(tray, /label: "Open Image Studio", click: \(\) => this\.actions\.openApp\(\) \}/);
     const popup = readFileSync("desktop/pages/tray.js", "utf8");
     assert.ok(!popup.includes('$("open").disabled'));
   });

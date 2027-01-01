@@ -100,7 +100,7 @@ export function PromptBox({ value, refs, onChange, onSubmit, onHover, hovered, h
 
   const keys = (event: KeyboardEvent) => {
     if (event.nativeEvent.isComposing) return;
-    if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); onSubmit(); return; }
+    if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); if (!event.repeat) onSubmit(); return; }
     if (asking && offered.length) {
       if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); setPick((pick + (event.key === "ArrowDown" ? 1 : -1) + offered.length) % offered.length); return; }
       if (event.key === "Enter" || event.key === "Tab") { event.preventDefault(); insert(offered[pick]!); return; }

@@ -8,14 +8,14 @@
   "scripts": {
     "prestart": "node scripts/make-icons.mjs",
     "start": "electron .",
-    "prepare:app": "cd .. && npm run build:server && npm run build:cli && npm run ui:build",
+    "prepare:app": "cd .. && npm run build:server && npm run build:cli && npm run ui:build && npm --prefix studios/mini run build",
     "icons": "node scripts/make-icons.mjs",
     "pack": "electron-builder --dir",
     "dist": "electron-builder --publish never",
     "dist:mac": "electron-builder --mac --publish never",
     "dist:win": "electron-builder --win --publish never",
     "dist:linux": "electron-builder --linux --publish never",
-    "verify:mac-signature": "node scripts/verify-mac-signature.mjs dist/mac-arm64/ima2.app"
+    "verify:mac-signature": "node scripts/verify-mac-signature.mjs 'dist/mac-arm64/Image Studio.app'"
   },
   "devDependencies": {
     "electron": "44.3.0",

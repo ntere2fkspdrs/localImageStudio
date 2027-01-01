@@ -29,8 +29,8 @@ const buildDir = join(desktopDir, "build");
 const UPDATE_CHECK_MS = 6 * 60 * 60 * 1000;
 let updateCheckTimer = null;
 
-app.setName("ima2");
-if (process.platform === "win32") app.setAppUserModelId("com.lidge.ima2");
+app.setName("Image Studio");
+if (process.platform === "win32") app.setAppUserModelId("local.imagestudio.app");
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -80,7 +80,7 @@ async function boot() {
   if (settings0.openAtLogin) applyLoginItem(loginItem, settingsStore.get());
   applyDockVisibility(settingsStore.get(), windows);
   if (!existsSync(join(rootDir, "server.js"))) {
-    dialog.showErrorBox("ima2 server build missing", `server.js not found in ${rootDir}.\nRun: npm run build:server && npm run ui:build`);
+    dialog.showErrorBox("Image Studio server build missing", `server.js not found in ${rootDir}.\nRun: npm run build:server && npm run ui:build`);
   }
   if (!startHiddenAtLogin) windows.showMain();
   await supervisor.start(settingsStore.get());
@@ -186,7 +186,7 @@ function stopBackgroundChecks() {
 
 function showUpdatedNotification(version, actions) {
   if (!Notification.isSupported()) return;
-  const notification = new Notification({ title: `ima2 updated to v${version}`, body: "See what's new" });
+  const notification = new Notification({ title: `Image Studio updated to v${version}`, body: "See what's new" });
   notification.on("click", () => actions.openReleaseNotes(version));
   notification.show();
 }

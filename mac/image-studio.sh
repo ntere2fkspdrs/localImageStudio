@@ -1,5 +1,5 @@
 #!/bin/bash
-# Image Studio: pulls your ima2-gen repo, builds the Mac app from it, and opens it.
+# Image Studio: pulls your localImageStudio repo, builds the Mac app from it, and opens it.
 #
 #   ./image-studio.sh install <repo-url> [branch]   set up, and create "Image Studio.app"
 #   ./image-studio.sh run                           check for updates, then open (what the app does)
@@ -12,7 +12,8 @@
 set -u
 set -o pipefail
 
-BASE="${IMAGE_STUDIO_HOME:-$HOME/Library/Application Support/Image Studio}"
+BASE="${IMAGE_STUDIO_HOME:-$HOME/Library/Application Support/Image Studio Launcher}"
+# Not "Image Studio": that folder holds the app's own data.
 APPS="${IMAGE_STUDIO_APPS:-$HOME/Applications}"
 CONF="$BASE/config"
 SRC="$BASE/src"
@@ -21,8 +22,8 @@ PREVIOUS="$BASE/previous"
 STAGED="$BASE/staged"
 LOG="$BASE/build.log"
 LOCK="$BASE/lock"
-BUNDLE_ID="com.lidge.ima2"
-APP_NAME="ima2.app"
+BUNDLE_ID="local.imagestudio.app"
+APP_NAME="Image Studio.app"
 
 # Apps opened from Finder do not inherit the terminal's PATH.
 export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.volta/bin:$HOME/.local/share/fnm/aliases/default/bin:$PATH"
@@ -106,7 +107,7 @@ check_tools() {
 # ---- build ------------------------------------------------------------------
 
 build() { # commit
-  local sha="$1" out app root d name
+  local sha="$1" out app
   echo "== Building $sha at $(date)"
 
   git -C "$SRC" checkout --quiet --force --detach "$sha" || return 1
@@ -119,18 +120,8 @@ build() { # commit
   npm --prefix ui ci --no-audit --no-fund || return 1
   npm --prefix desktop ci --no-audit --no-fund || return 1
 
-  # The project's own Mac build does not include studios, so build them here.
-  if [ -f studios/kit/package-lock.json ]; then
-    npm --prefix studios/kit ci --no-audit --no-fund || return 1
-  fi
-  for d in studios/*/; do
-    name="$(basename "$d")"
-    [ "$name" = "kit" ] && continue
-    [ -f "$d/package-lock.json" ] || continue
-    echo "== Studio: $name"
-    npm --prefix "$d" ci --no-audit --no-fund || return 1
-    npm --prefix "$d" run build || return 1
-  done
+  npm --prefix studios/kit ci --no-audit --no-fund || return 1
+  npm --prefix studios/mini ci --no-audit --no-fund || return 1
 
   npm --prefix desktop run prepare:app || return 1
   CSC_IDENTITY_AUTO_DISCOVERY=false npm --prefix desktop run pack -- \
@@ -143,18 +134,7 @@ build() { # commit
   mkdir -p "$STAGED" || return 1
   ditto "$out" "$STAGED/$APP_NAME" || return 1
   app="$STAGED/$APP_NAME"
-  root="$app/Contents/Resources/app"
-
-  for d in studios/*/; do
-    name="$(basename "$d")"
-    [ -d "$d/dist" ] || continue
-    [ "$name" = "kit" ] && continue
-    mkdir -p "$root/studios/$name" || return 1
-    ditto "$d/dist" "$root/studios/$name/dist" || return 1
-  done
-
-  # Without this file the app cannot replace itself with the original project's release.
-  rm -f "$app/Contents/Resources/app-update.yml"
+  if [ ! -f "$app/Contents/Resources/app/studios/mini/dist/index.html" ]; then echo "The studio is missing from the app"; return 1; fi
 
   # Local ("ad hoc") signature. Apple Silicon will not run unsigned code.
   codesign --force --deep --sign - "$app" || return 1
@@ -277,8 +257,8 @@ cmd_app() {
     if ! problem="$(check_tools)"; then dialog "$problem
 
 Then open Image Studio again." "OK" "Close" >/dev/null; return 1; fi
-    repo="$(ask "Which GitHub repo should Image Studio build from?" "https://github.com/lidge-ai/ima2-gen.git")" || return 0
-    branch="$(ask "Which branch?" "dev")" || return 0
+    repo="$(ask "Which GitHub repo should Image Studio build from?" "https://github.com/ntere2fkspdrs/localImageStudio.git")" || return 0
+    branch="$(ask "Which branch?" "main")" || return 0
     [ -n "$repo" ] && [ -n "$branch" ] || return 0
     notify "Downloading the code."
     if ! message="$(connect "$repo" "$branch")"; then
@@ -304,7 +284,7 @@ cmd_install() {
 
   rm -rf "$APPS/Image Studio.app"
   osacompile -o "$APPS/Image Studio.app" \
-    -e 'set s to (POSIX path of (path to application support from user domain)) & "Image Studio/image-studio.sh"' \
+    -e 'set s to (POSIX path of (path to application support from user domain)) & "Image Studio Launcher/image-studio.sh"' \
     -e 'do shell script "/bin/bash " & quoted form of s & " run > /dev/null 2>&1 &"' || return 1
   say_line "Done. Open \"Image Studio\" in $APPS, or drag it to the Dock."
 }

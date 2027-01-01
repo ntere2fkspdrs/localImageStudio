@@ -256,10 +256,10 @@ export async function createUpdaterController(options) {
     platform = process.platform, arch = process.arch, env = process.env,
     revertInstall = null, installWatchdogMs = platform === "darwin" ? 0 : INSTALL_WATCHDOG_MS,
     logger = console, now = Date.now,
-    loadUpdater = () => import("electron-updater"), autoDownload = true,
+    loadUpdater = null, autoDownload = true,
   } = options;
   let autoUpdater = null;
-  if (app.isPackaged && updaterSupported({ platform, arch, env })) {
+  if (loadUpdater && app.isPackaged && updaterSupported({ platform, arch, env })) {
     try {
       autoUpdater = resolveAutoUpdater(await loadUpdater());
       if (!autoUpdater) throw new Error("electron-updater did not export autoUpdater");

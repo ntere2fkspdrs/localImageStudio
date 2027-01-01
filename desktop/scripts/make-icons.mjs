@@ -1,10 +1,10 @@
 // Generates desktop icons from the brand assets:
-//   icon.png            1024x1024 app icon from assets/logo.png (electron-builder derives .icns)
+//   icon.png            1024x1024 app icon from studios/mini/brand/icon.svg (electron-builder derives .icns)
 //   icon.ico            16-256px multi-resolution app icon (Windows window/taskbar/installer)
-//   tray.png            32x32 tray icon from assets/brand/favicon.svg (dark tile reads on light and dark trays)
+//   tray.png            32x32 tray icon from studios/mini/brand/icon.svg (dark tile reads on light and dark trays)
 //   tray.ico            16-48px multi-resolution tray icon (Windows notification area, per-DPI crisp)
 //   tray-update.*       the same tray icon with an update dot (Windows/Linux pending-update indicator)
-//   trayTemplate.png    22x22 + @2x template icon from assets/brand/mark.svg (macOS menubar)
+//   trayTemplate.png    22x22 + @2x template icon from studios/mini/brand/mark.svg (macOS menubar)
 // Callable as a CLI (`npm run icons`) or imported (main.mjs self-heal, beforeBuild hook).
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -14,9 +14,9 @@ import sharp from "sharp";
 const here = dirname(fileURLToPath(import.meta.url));
 const rootDir = resolve(here, "..", "..");
 const defaultOutDir = resolve(here, "..", "build");
-const logo = join(rootDir, "assets", "logo.png");
-const mark = join(rootDir, "assets", "brand", "mark.svg");
-const favicon = join(rootDir, "assets", "brand", "favicon.svg");
+const logo = join(rootDir, "studios", "mini", "brand", "icon.svg");
+const mark = join(rootDir, "studios", "mini", "brand", "mark.svg");
+const favicon = join(rootDir, "studios", "mini", "brand", "icon.svg");
 const CLEAR = { r: 0, g: 0, b: 0, alpha: 0 };
 const APP_ICO_SIZES = [16, 24, 32, 48, 64, 128, 256];
 const TRAY_ICO_SIZES = [16, 20, 24, 32, 40, 48];
@@ -86,7 +86,7 @@ export async function generateIcons(outDir = defaultOutDir) {
   mkdirSync(outDir, { recursive: true });
   await sharp(logo).resize(1024, 1024).png().toFile(join(outDir, "icon.png"));
   await writeIco(join(outDir, "icon.ico"), APP_ICO_SIZES, (size) => sharp(logo).resize(size, size).png().toBuffer());
-  // favicon.svg is 512px intrinsic, mark.svg is ~1400px from its viewBox: both already
+  // icon.svg is 1024px and mark.svg 440px intrinsic: both already
   // rasterize well above the 22-44px targets at the default density.
   for (const withDot of [false, true]) {
     const stem = withDot ? "tray-update" : "tray";

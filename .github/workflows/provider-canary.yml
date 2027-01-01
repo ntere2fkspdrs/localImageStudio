@@ -11,8 +11,6 @@ name: Provider canary
 # This never runs on pull_request. A provider outage must not block a
 # contributor, and #152 says the same.
 on:
-  schedule:
-    - cron: '23 6 * * *'
   workflow_dispatch:
 
 permissions:

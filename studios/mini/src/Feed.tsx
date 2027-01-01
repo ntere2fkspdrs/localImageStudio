@@ -1,10 +1,10 @@
-import { memo, useEffect, useMemo, useRef } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Copy, CornerUpLeft, ImagePlus, Loader2, RotateCcw, Star, Trash2, X } from "lucide-react";
 import type { HistoryItem } from "@ima2/studio-kit";
-import { DRAG_RESULT } from "./Panel.tsx";
+import { DRAG_RESULT, EFFORT } from "./Panel.tsx";
 import { modelById, MODELS, usd } from "./models.ts";
 import { parse } from "./prompt.ts";
-import { cancel, copyImage, dismiss, minimisePanel, more, remove, retry, reuse, runsOf, toggleStar, useAsReference, useStudio, view, type Run } from "./store.ts";
+import { cancel, copyImage, costQuestion, dismiss, minimisePanel, more, remove, retry, reuse, runsOf, toggleStar, useAsReference, useStudio, view, type Run } from "./store.ts";
 
 const dayOf = (iso: string): string => {
   const date = new Date(iso), today = new Date(), days = Math.round((new Date(today.toDateString()).getTime() - new Date(date.toDateString()).getTime()) / 86_400_000);
@@ -39,39 +39,56 @@ export function Feed() {
   );
 }
 
+/** The shape a tile keeps while its image loads; --ratio also keeps a single tall image inside the window. */
+function frame(ratio: string | undefined): CSSProperties {
+  if (!ratio) return {};
+  const [w, h] = ratio.split("/").map(Number) as [number, number];
+  return { aspectRatio: ratio, "--ratio": w / h } as CSSProperties;
+}
+
+/** The prompt as written, with tags by name. */
+export function PromptText({ run }: { run: Run }) {
+  const { meta } = run;
+  return <p className="run-prompt">{meta ? parse(meta.template).map((part, i) => ("text" in part ? part.text : <span key={i} className="mention">@{meta.refs.find((ref) => ref.id === part.refId)?.name ?? "missing"}</span>)) : run.prompt}</p>;
+}
+
 const RunRow = memo(function RunRow({ run }: { run: Run }) {
   const { meta } = run, model = modelById(meta?.model ?? run.model);
-  const ratio = meta ? meta.ratio.replace(":", " / ") : "1 / 1";
+  const [question, setQuestion] = useState<string | null>(null);
+  const ratio = meta ? meta.ratio.replace(":", " / ") : undefined;
   return (
     <article className="run" aria-label={run.prompt || "Generation"}>
       <div className={run.items.length === 1 || (run.status === "working" && meta?.count === 1) ? "grid one" : "grid"}>
         {run.status === "done" && run.items.map((item) => <Tile key={item.historyId} item={item} run={run} ratio={item.width && item.height ? `${item.width} / ${item.height}` : ratio} />)}
-        {run.status === "working" && Array.from({ length: meta?.count ?? 1 }, (_, i) => <div key={i} className="tile waiting" style={{ aspectRatio: ratio }} aria-label="Generating" />)}
+        {run.status === "working" && Array.from({ length: meta?.count ?? 1 }, (_, i) => <div key={i} className="tile waiting" style={frame(ratio ?? "1 / 1")} aria-label="Generating" />)}
         {(run.status === "failed" || run.status === "canceled") && (
           <div className="tile failed" role="alert">
             <p>{run.status === "canceled" ? "Canceled" : run.error ?? "This run failed"}</p>
-            <div>{meta && <button type="button" className="chip-button" data-keeps-panel onClick={() => retry(run)}><RotateCcw size={14} />Retry</button>}
+            {question && <p className="ask">{question}</p>}
+            <div>{meta && <button type="button" className="chip-button" data-keeps-panel onClick={() => { const ask = question ? null : costQuestion(meta); setQuestion(ask); if (!ask) void retry(run); }}><RotateCcw size={14} />{question ? "Retry anyway" : "Retry"}</button>}
               <button type="button" className="chip-button" data-keeps-panel onClick={() => dismiss(run)}><X size={14} />Dismiss</button></div>
           </div>
         )}
       </div>
       <aside>
-        <p className="run-prompt">{meta ? parse(meta.template).map((part, i) => ("text" in part ? part.text : <span key={i} className="mention">@{meta.refs.find((ref) => ref.id === part.refId)?.name ?? "missing"}</span>)) : run.prompt}</p>
+        <PromptText run={run} />
         <div className="facts">
           <span>{modelName(run.model)}</span>
-          {meta && <><span>{meta.ratio}</span><span>{meta.resolution}</span>{model.efforts.length > 0 && <span>{meta.effort}</span>}{meta.price !== null && <span>{usd(meta.price)}</span>}</>}
+          {meta && <><span>{meta.ratio}</span><span>{meta.resolution}</span>{model.efforts.length > 0 && <span>{EFFORT[meta.effort] ?? meta.effort}</span>}{meta.price !== null && <span>{usd(meta.price)}</span>}</>}
         </div>
         {meta && meta.refs.length > 0 && <div className="run-refs">{meta.refs.map((ref) => <img key={ref.id} src={ref.url} alt={ref.name} title={"@" + ref.name} loading="lazy" />)}</div>}
+        <div className="run-buttons">
         <button type="button" className="chip-button" data-keeps-panel onClick={() => reuse(run)}><CornerUpLeft size={14} />Reuse</button>
         {run.status === "working" && <button type="button" className="chip-button" data-keeps-panel onClick={() => void cancel(run)}><X size={14} />Cancel</button>}
+        </div>
       </aside>
     </article>
   );
 });
 
-function Tile({ item, run, ratio }: { item: HistoryItem; run: Run; ratio: string }) {
+function Tile({ item, run, ratio }: { item: HistoryItem; run: Run; ratio: string | undefined }) {
   return (
-    <div className="tile" style={{ aspectRatio: ratio }}>
+    <div className="tile" style={frame(ratio)}>
       <button type="button" className="tile-open" aria-label="View image" onClick={() => view(item.historyId)}>
         <img src={item.url} alt={run.prompt} loading="lazy" decoding="async" draggable onDragStart={(e) => { e.dataTransfer.setData(DRAG_RESULT, item.historyId); e.dataTransfer.effectAllowed = "copy"; }} />
       </button>
@@ -88,7 +105,7 @@ export function Actions({ item, run }: { item: HistoryItem; run: Run }) {
       <button type="button" aria-label="Use as reference" title="Use as reference" onClick={() => { view(null); useAsReference(item); }}><ImagePlus size={16} /></button>
       <button type="button" aria-label={item.favorite ? "Unstar" : "Star"} title={item.favorite ? "Unstar" : "Star"} aria-pressed={item.favorite === true} onClick={() => void toggleStar(item)}><Star size={16} /></button>
       <button type="button" aria-label="Copy image" title="Copy image" onClick={() => void copyImage(item)}><Copy size={16} /></button>
-      <button type="button" aria-label="Delete" title="Delete" onClick={() => void remove(item)}><Trash2 size={16} /></button>
+      <button type="button" aria-label="Delete" title="Delete" onClick={() => remove(item)}><Trash2 size={16} /></button>
     </div>
   );
 }

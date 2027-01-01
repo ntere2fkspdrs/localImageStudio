@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronLeft, ChevronRight, ChevronsUpDown, Plus, Search, Settings as Gear, Star, X } from "lucide-react";
-import { Actions, Feed, modelName } from "./Feed.tsx";
+import { Actions, Feed, modelName, PromptText } from "./Feed.tsx";
 import { Choice, Menu } from "./Menu.tsx";
 import { Panel } from "./Panel.tsx";
 import { usd } from "./models.ts";
@@ -9,7 +9,7 @@ import { clearNotice, createGig, editSettings, getState, minimisePanel, openPane
 const typing = (target: EventTarget | null) => target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
 
 export function App() {
-  const theme = useStudio((s) => s.settings.theme), notice = useStudio((s) => s.notice), viewing = useStudio((s) => s.viewing), keyReady = useStudio((s) => s.keyReady), offline = useStudio((s) => s.offline);
+  const theme = useStudio((s) => s.settings.theme), notices = useStudio((s) => s.notices), viewing = useStudio((s) => s.viewing), keyReady = useStudio((s) => s.keyReady), offline = useStudio((s) => s.offline);
   useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
   useEffect(() => {
     const keys = (event: KeyboardEvent) => {
@@ -28,7 +28,9 @@ export function App() {
       <Panel />
       {keyReady === false && <KeyCard />}
       {viewing && <Viewer id={viewing} />}
-      {notice && <div className="notice" role="status">{notice.text}{notice.undo && <button type="button" onClick={notice.undo}>Undo</button>}<button type="button" aria-label="Dismiss" onClick={clearNotice}><X size={14} /></button></div>}
+      <div className="notices">{notices.map((n) => (
+        <div key={n.id} className="notice" role="status">{n.text}{n.undo && <button type="button" onClick={() => { clearNotice(n.id); n.undo!(); }}>Undo</button>}<button type="button" aria-label="Dismiss" onClick={() => clearNotice(n.id)}><X size={14} /></button></div>
+      ))}</div>
     </>
   );
 }
@@ -98,11 +100,15 @@ function Viewer({ id }: { id: string }) {
   const { item, run } = shown, go = (step: number) => { const next = all[at + step]; if (next) view(next.item.historyId); };
   return (
     <dialog ref={box} className="viewer" aria-label="Image" onClose={() => view(null)} onClick={(e) => { if (e.target === e.currentTarget) view(null); }}
-      onKeyDown={(e) => { if (e.key === "ArrowLeft") go(-1); if (e.key === "ArrowRight") go(1); }}>
+      onKeyDown={(e) => {
+        // The browser reports its own close a moment later, and keys pressed in between would be lost.
+        if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); box.current?.close(); view(null); }
+        if (e.key === "ArrowLeft") go(-1); if (e.key === "ArrowRight") go(1);
+      }}>
       <div className="viewer-image"><img src={item.url} alt={run.prompt} /></div>
       <aside>
         <button type="button" className="icon-button close" aria-label="Close" onClick={() => view(null)}><X size={18} /></button>
-        <p className="run-prompt">{run.prompt}</p>
+        <PromptText run={run} />
         <dl>
           <dt>Model</dt><dd>{modelName(run.model)}</dd>
           {item.width && item.height && <><dt>Size</dt><dd>{item.width} × {item.height}</dd></>}

@@ -30,6 +30,12 @@ test("opens as the default screen and generates straight away", async ({ page })
   await expect(prompt(page)).toBeVisible();
 });
 
+test("in the Mac app the top bar leaves room for the window buttons", async ({ page }) => {
+  await page.addInitScript(() => { Object.assign(window, { ima2Desktop: { platform: "darwin" } }); });
+  await open(page);
+  expect((await page.getByRole("button", { name: "Gig", exact: true }).boundingBox())!.x).toBeGreaterThanOrEqual(80);
+});
+
 test("the panel minimises and never loses the draft", async ({ page }) => {
   await open(page);
   await write(page, "Half-written idea");
@@ -80,7 +86,9 @@ test("references: tag, rename, send in order, reuse, restart", async ({ page }) 
   await page.getByRole("button", { name: "Remove jacket" }).click();
   await expect(page.locator(".chip.broken")).toHaveCount(1);
   const before = sent().length;
-  await go(page).click();
+  // Playwright will not click an aria-disabled button on its own; a person can, and is told why nothing ran.
+  await expect(go(page)).toBeDisabled();
+  await go(page).click({ force: true });
   await expect(page.getByText(/tagged reference was removed/)).toBeVisible();
   expect(sent()).toHaveLength(before);
 
@@ -150,6 +158,9 @@ test("asks above the limit, shows real errors, and retries only on a click", asy
   await page.waitForTimeout(2500);
   expect(sent()).toHaveLength(before + 1);
   await failed.getByRole("button", { name: "Retry" }).click();
+  await expect(failed.getByText(/above your \$0\.02 limit/)).toBeVisible();
+  expect(sent()).toHaveLength(before + 1);
+  await failed.getByRole("button", { name: "Retry anyway" }).click();
   await expect.poll(() => sent().length).toBe(before + 2);
   await expect(page.getByRole("article").filter({ hasText: "[fail] odd" })).toHaveCount(1);
 });
@@ -190,4 +201,40 @@ test("gigs, search, stars, viewer, delete and undo", async ({ page }) => {
   await expect(page.getByRole("button", { name: "View image" })).toHaveCount(3);
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(page.getByRole("button", { name: "View image" })).toHaveCount(4);
+  await page.getByRole("button", { name: "View image" }).first().click();
+  await expect(viewer).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("/");
+  await expect(prompt(page)).toBeFocused();
+  // Undo really kept the file; closing the page instead of undoing really deletes it.
+  await page.reload();
+  await expect(run(page, "lighthouse").getByRole("button", { name: "View image" })).toHaveCount(4);
+  await run(page, "lighthouse").locator(".tile").first().hover();
+  await run(page, "lighthouse").locator(".tile").first().getByRole("button", { name: "Delete" }).click();
+  await expect(run(page, "lighthouse").getByRole("button", { name: "View image" })).toHaveCount(3);
+  await page.reload();
+  await expect(run(page, "lighthouse").getByRole("button", { name: "View image" })).toHaveCount(3);
+});
+
+test("a lost answer never leads to a second paid run", async ({ page }) => {
+  await open(page);
+  await write(page, "Lost reply kite");
+  const before = sent().length;
+  // The server gets the request and runs it, but the page never hears back.
+  await page.route("**/api/media", async (route) => { await route.fetch(); await route.abort(); });
+  await page.route("**/api/events*", (route) => route.abort());
+  await page.reload();
+  await expect(prompt(page)).toBeVisible();
+  await go(page).dblclick();
+  const lost = run(page, "Lost reply kite");
+  await expect(lost.getByRole("alert")).toBeVisible();
+  await expect.poll(() => sent().length).toBe(before + 1);
+  await page.waitForTimeout(3000);
+  await page.route("**/api/media/jobs*", (route) => route.abort());
+  await lost.getByRole("button", { name: "Retry" }).click();
+  await expect(page.getByText(/Nothing was sent/)).toBeVisible();
+  await page.unroute("**/api/media/jobs*");
+  await lost.getByRole("button", { name: "Retry" }).click();
+  await expect(lost.getByRole("button", { name: "View image" })).toHaveCount(4);
+  expect(sent()).toHaveLength(before + 1);
 });

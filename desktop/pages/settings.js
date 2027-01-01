@@ -63,7 +63,7 @@ async function init() {
   api.onStatus(renderStatus);
   const info = await api.getInfo();
   $("check-updates").disabled = info.updaterActive === false;
-  $("info").textContent = `ima2 ${info.appVersion} · Electron ${info.electron} · Node ${info.node} · ${info.platform}/${info.arch}`;
+  $("info").textContent = `Image Studio, on ima2 ${info.appVersion} · Electron ${info.electron} · Node ${info.node} · ${info.platform}/${info.arch}`;
 }
 
 void init();
