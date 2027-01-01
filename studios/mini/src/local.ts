@@ -3,10 +3,16 @@ import type { HistoryItem } from "@ima2/studio-kit";
 
 export interface LocalSettings { saveDir: string | null; saveError: string | null; generatedDir: string }
 
+/** status says what kind of refusal it was: 503 is Eagle not running, 502 is Eagle saying no. */
+export class LocalError extends Error {
+  status: number;
+  constructor(message: string, status: number) { super(message); this.status = status; }
+}
+
 async function ask<T>(method: string, path: string, body?: unknown): Promise<T> {
   const answer = await fetch("/api/mini/" + path, { method, ...(body === undefined ? {} : { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }) });
   const data = (await answer.json().catch(() => ({}))) as T & { error?: string };
-  if (!answer.ok) throw new Error(data.error ?? "The image server refused");
+  if (!answer.ok) throw new LocalError(data.error ?? "The image server refused", answer.status);
   return data;
 }
 

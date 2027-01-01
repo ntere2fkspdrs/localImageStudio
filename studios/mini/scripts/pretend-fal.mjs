@@ -3,7 +3,7 @@
  * server runs with no key and no spend. Requests are appended to FAL_LOG. A prompt with [fail] fails, [one fails]
  * fails once, [broke] is refused for an empty balance. Eagle is pretended too, and logged next to FAL_LOG.
  */
-import { appendFileSync } from "node:fs";
+import { appendFileSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import sharp from "sharp";
 
@@ -22,7 +22,7 @@ let seed = 0, flaked = false;
 globalThis.fetch = async (input, init = {}) => {
   const url = new URL(typeof input === "string" || input instanceof URL ? input : input.url), method = init.method ?? "GET";
   if (url.hostname === FILES) { const [, s, w, h] = url.pathname.split("/"); return new Response(await picture(Number(s), Number(w), Number.parseInt(h)), { headers: { "content-type": "image/png" } }); }
-  if (url.port === "41595") { appendFileSync(join(dirname(process.env.FAL_LOG), "eagle.log"), init.body + "\n"); return json({ status: "success", data: "M1" }); }
+  if (url.port === "41595") { if (existsSync(join(dirname(process.env.FAL_LOG), "eagle-closed"))) throw new TypeError("fetch failed"); appendFileSync(join(dirname(process.env.FAL_LOG), "eagle.log"), init.body + "\n"); return json({ status: "success", data: "M1" }); }
   if (url.hostname === "api.fal.ai") return json({ prices: [] });
   if (url.hostname !== "queue.fal.run") return /^(127\.0\.0\.1|localhost|\[::1\])$/.test(url.hostname) ? real(input, init) : Promise.reject(new TypeError("blocked in tests: " + url.hostname));
   if (method === "POST") {

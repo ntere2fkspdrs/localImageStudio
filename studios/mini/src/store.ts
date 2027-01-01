@@ -1,7 +1,7 @@
 /** What the studio does. Results and prompts live on the server; drafts and how each run was set up live in this browser. */
 import { isTerminal, savedFileInput, type HistoryItem, type Job } from "@ima2/studio-kit";
 import { client, load, notify, reason, save, set, state, UNDO_MS, type Draft, type Ref, type Run, type RunMeta, type Settings, type State, type View } from "./core.ts";
-import { addToEagle, localSettings } from "./local.ts";
+import { addToEagle, LocalError, localSettings } from "./local.ts";
 import { MODELS, modelById, runPrice, sizeFor, usd } from "./models.ts";
 import { brokenTags, cleanName, compile, nextName, readable } from "./prompt.ts";
 import { jobIds, outOfCredit, perRequest, runIdOf, waitKey } from "./runs.ts";
@@ -249,6 +249,7 @@ async function collect(jobId: string): Promise<void> {
         set({ jobs: without(state.jobs, [jobId]), noCredit: false, ...(fits ? { items: merge(state.items, mine) } : {}), ...counted(page.items) });
         if (meta && job) learnWait(meta, (Date.now() - new Date(job.createdAt).getTime()) / 1000);
         void reportSaveError();
+        void syncEagle();
         return;
       }
     } catch { /* try again below */ }
@@ -354,15 +355,67 @@ export async function copyImage(url: string): Promise<void> {
   } catch (error) { notify("Could not copy it: " + reason(error)); }
 }
 
-/** Once per image: Eagle would keep a second copy. */
-export async function sendToEagle(item: HistoryItem, run: Run): Promise<void> {
-  if (state.inEagle.includes(item.historyId)) { notify("Already in Eagle"); return; }
-  const { meta } = run, model = modelById(meta?.model ?? run.model).name;
-  const prompt = meta ? readable(meta.template, meta.refs) : run.prompt;
+/** Adds one image, once: Eagle would keep a second copy. Throws when Eagle did not take it. */
+async function deliver(item: HistoryItem): Promise<void> {
+  const meta = state.metas[runIdOf(item.jobId)], known = modelById(meta?.model ?? item.model);
+  const model = meta || known.id === item.model ? known.name : item.model;
+  const prompt = meta ? readable(meta.template, meta.refs) : item.prompt ?? "";
   const gig = state.gigs.find((g) => g.id === (item.folderId ?? meta?.gigId))?.name;
-  const facts = meta ? [model, meta.ratio, meta.resolution, ...(modelById(meta.model).efforts.length ? [meta.effort] : []), ...(meta.price === null ? [] : [usd(meta.price / meta.count)])] : [model];
+  const facts = meta ? [model, meta.ratio, meta.resolution, ...(known.efforts.length ? [meta.effort] : []), ...(meta.price === null ? [] : [usd(meta.price / meta.count)])] : [model];
   set({ inEagle: [...state.inEagle, item.historyId] });
-  try { await addToEagle(item, prompt.slice(0, 100), [model, ...(gig ? [gig] : [])], prompt + "\n\n" + facts.join(" · ")); notify("Sent to Eagle"); } catch (error) { set({ inEagle: state.inEagle.filter((id) => id !== item.historyId) }); notify(reason(error)); }
+  try { await addToEagle(item, prompt.slice(0, 100), [model, ...(gig ? [gig] : [])], prompt + "\n\n" + facts.join(" · ")); } catch (error) { set({ inEagle: state.inEagle.filter((id) => id !== item.historyId) }); throw error; }
+}
+
+export async function sendToEagle(item: HistoryItem): Promise<void> {
+  if (state.inEagle.includes(item.historyId)) { notify("Already in Eagle"); return; }
+  try { await deliver(item); notify("Sent to Eagle"); } catch (error) { notify(reason(error)); }
+}
+
+const EAGLE_RETRY_MS = 30_000;
+const refused = new Set<string>(); // Eagle said no to these; asking again will not help
+let eagleTimer: ReturnType<typeof setTimeout> | undefined, eagleBusy = false, eagleAgain = false, saidEagleWaits = false;
+
+export function setAutoEagle(on: boolean): void {
+  set({ eagleSince: on ? new Date().toISOString() : null });
+  saidEagleWaits = false;
+}
+
+/** Images made here since the switch went on that Eagle does not have yet, oldest first. */
+async function dueForEagle(since: string): Promise<HistoryItem[]> {
+  const due: HistoryItem[] = [];
+  let cursor: string | null = null;
+  do {
+    const page = await client.history.list({ kind: "image", sinceMs: new Date(since).getTime(), limit: PAGE, ...(cursor ? { cursor } : {}) });
+    due.push(...page.items.filter((item) => state.metas[runIdOf(item.jobId)] && !state.inEagle.includes(item.historyId) && !refused.has(item.historyId) && !deleting.has(item.historyId)));
+    cursor = page.nextCursor;
+  } while (cursor);
+  return due.reverse();
+}
+
+/** Runs after every finished image and at the start, so images made while Eagle or this window was closed still arrive. */
+export async function syncEagle(): Promise<void> {
+  if (eagleBusy) { eagleAgain = true; return; }
+  if (!state.eagleSince) return;
+  eagleBusy = true;
+  clearTimeout(eagleTimer);
+  try {
+    for (let due = await dueForEagle(state.eagleSince); due.length && state.eagleSince; due = await dueForEagle(state.eagleSince)) {
+      for (const item of due) {
+        if (!state.eagleSince) break;
+        try { await deliver(item); saidEagleWaits = false; } catch (error) {
+          if (!(error instanceof LocalError) || error.status === 503) throw error;
+          refused.add(item.historyId);
+          notify(error.message);
+        }
+      }
+    }
+  } catch {
+    if (!saidEagleWaits) notify("Eagle isn't open. New images will be sent when it is.");
+    saidEagleWaits = true;
+    eagleTimer = setTimeout(() => void syncEagle(), EAGLE_RETRY_MS);
+  } finally { eagleBusy = false; }
+  // An image that finished during the last look would otherwise wait for the next run.
+  if (eagleAgain && !saidEagleWaits) { eagleAgain = false; void syncEagle(); }
 }
 
 /* ---------- gigs, filters, settings ---------- */
@@ -421,7 +474,7 @@ export function start(): void {
     set({ gigs, tabs: state.tabs.filter(known) });
     if (state.gigId && !known(state.gigId)) openGig(null);
   }, () => undefined);
-  void refresh().then(syncJobs);
+  void refresh().then(syncJobs).then(syncEagle);
   void client.events.follow({
     onEvent: (event) => onJob(event.job),
     onGap: () => void syncJobs(),

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 
@@ -370,4 +370,36 @@ test("the view menu changes layout, size and crop, and remembers them", async ({
   expect((await tiles.nth(3).boundingBox())!.y).toBe(box.y); // four in a row
   await tiles.first().getByRole("button", { name: "View image" }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
+});
+
+test("the Eagle switch sends new images only, once each, and waits for a closed Eagle", async ({ page }) => {
+  await open(page);
+  const before = eagle().length, closed = join(process.env.MINI_TEST_DIR!, "eagle-closed");
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByLabel("Send every new image to Eagle").check();
+  await page.keyboard.press("Escape");
+  await write(page, "Auto to Eagle");
+  await go(page).click();
+  await expect.poll(() => eagle().length, { timeout: 15_000 }).toBe(before + 4);
+  expect(eagle().slice(before).map((item) => item.name)).toEqual(Array(4).fill("Auto to Eagle"));
+  await expect(run(page, "Auto to Eagle").getByRole("button", { name: "Send to Eagle" }).first()).toBeDisabled();
+
+  writeFileSync(closed, "");
+  await write(page, "Made while Eagle was closed");
+  await go(page).click();
+  await expect(page.getByText("Eagle isn't open. New images will be sent when it is.")).toBeVisible({ timeout: 15_000 });
+  expect(eagle()).toHaveLength(before + 4);
+  rmSync(closed);
+  await expect(run(page, "Made while Eagle").getByRole("button", { name: "View image" })).toHaveCount(4);
+  await page.reload(); // or half a minute later
+  await expect.poll(() => eagle().length).toBe(before + 8);
+  expect(new Set(eagle().slice(before).map((item) => item.path)).size).toBe(8);
+
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByLabel("Send every new image to Eagle").uncheck();
+  await page.keyboard.press("Escape");
+  await write(page, "Not for Eagle");
+  await go(page).click();
+  await expect(run(page, "Not for Eagle").getByRole("button", { name: "View image" })).toHaveCount(4, { timeout: 15_000 });
+  expect(eagle()).toHaveLength(before + 8);
 });

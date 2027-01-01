@@ -175,7 +175,7 @@ export function Actions({ item, run }: { item: HistoryItem; run: Run }) {
       <button type="button" aria-label="Use as reference" title="Use as reference" onClick={() => { view(null); useAsReference(item); }}><ImagePlus size={16} /></button>
       <button type="button" aria-label={item.favorite ? "Unstar" : "Star"} title={item.favorite ? "Unstar" : "Star"} aria-pressed={item.favorite === true} onClick={() => void toggleStar(item)}><Star size={16} /></button>
       <button type="button" aria-label="Copy image" title="Copy image" onClick={() => void copyImage(item.url)}><Copy size={16} /></button>
-      <button type="button" aria-label="Send to Eagle" title={sent ? "Already in Eagle" : "Send to Eagle"} disabled={sent} onClick={() => void sendToEagle(item, run)}><Library size={16} /></button>
+      <button type="button" aria-label="Send to Eagle" title={sent ? "Already in Eagle" : "Send to Eagle"} disabled={sent} onClick={() => void sendToEagle(item)}><Library size={16} /></button>
       <button type="button" aria-label="Delete" title="Delete" onClick={() => remove(item)}><Trash2 size={16} /></button>
     </div>
   );

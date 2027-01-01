@@ -67,7 +67,7 @@ async function sendToEagle(item: EagleItem): Promise<{ status: number; error?: s
   let answer: globalThis.Response;
   try {
     answer = await fetch(EAGLE_URL, {
-      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(item), signal: AbortSignal.timeout(10_000),
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(item), signal: AbortSignal.timeout(30_000),
     });
   } catch {
     return { status: 503, error: "Eagle is not answering. Open Eagle and try again." };

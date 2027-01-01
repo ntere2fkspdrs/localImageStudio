@@ -79,6 +79,8 @@ export interface State {
   noCredit: boolean;
   /** Images already sent to Eagle. */
   inEagle: string[];
+  /** Send every image made after this moment to Eagle; null when that is off. */
+  eagleSince: string | null;
 }
 
 const DRAFT: Draft = { template: "", refs: [], model: MODELS[0]!.id, ratio: "16:9", resolution: "1.5K", effort: "medium", count: 4 };
@@ -111,7 +113,7 @@ export let state: State = {
   ready: false, offline: false, keyReady: null, draft: load("draft", DRAFT), panelOpen: load("panelOpen", true), settings: load("settings", SETTINGS),
   gigs: [], gigId: load<string | null>("gigId", null), query: "", starredOnly: false, items: [], cursor: null, loading: true,
   jobs: {}, metas: load("runs", {}), dismissed: load<string[]>("dismissed", []), uploading: 0, notices: [], viewing: null, look: load("look", VIEW),
-  until: null, tabs: load<string[]>("tabs", []), waits: load("waits", {}), noCredit: load("noCredit", false), inEagle: load<string[]>("inEagle", []),
+  until: null, tabs: load<string[]>("tabs", []), waits: load("waits", {}), noCredit: load("noCredit", false), inEagle: load<string[]>("inEagle", []), eagleSince: load<string | null>("eagleSince", null),
 };
 const listeners = new Set<() => void>();
 
@@ -126,6 +128,7 @@ export function set(patch: Partial<State>): void {
   if ("waits" in patch) save("waits", state.waits);
   if ("noCredit" in patch) save("noCredit", state.noCredit);
   if ("inEagle" in patch) save("inEagle", state.inEagle.slice(-5000));
+  if ("eagleSince" in patch) save("eagleSince", state.eagleSince);
   if ("dismissed" in patch) save("dismissed", state.dismissed.slice(-300));
   if ("metas" in patch) {
     const recent = Object.values(state.metas).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 2000);

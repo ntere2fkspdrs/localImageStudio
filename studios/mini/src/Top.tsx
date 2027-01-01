@@ -8,7 +8,7 @@ import { Choice, Menu } from "./Menu.tsx";
 import { usd } from "./models.ts";
 import { useMaking } from "./Panel.tsx";
 import { monthSpend } from "./runs.ts";
-import { createGig, editLook, editSettings, openGig, saveKey, setFilter } from "./store.ts";
+import { createGig, editLook, editSettings, openGig, saveKey, setAutoEagle, setFilter } from "./store.ts";
 
 export function TopBar() {
   const starredOnly = useStudio((s) => s.starredOnly);
@@ -97,13 +97,14 @@ function Spend() {
 }
 
 function SettingsMenu() {
-  const settings = useStudio((s) => s.settings);
+  const settings = useStudio((s) => s.settings), eagle = useStudio((s) => s.eagleSince !== null);
   return (
     <Menu label="Settings" align="right" wide className="icon-button" trigger={<Gear size={18} />}>{() => (
       <div className="settings">
         <label>Ask before runs above<span className="money">$<input type="number" min="0" step="0.5" value={settings.confirmAbove} onChange={(e) => editSettings({ confirmAbove: Math.max(0, Number(e.target.value) || 0) })} /></span></label>
         <label>Ask when the price is unknown<input type="checkbox" checked={!settings.skipUnknownPrice} onChange={(e) => editSettings({ skipUnknownPrice: !e.target.checked })} /></label>
         <label>Appearance<select value={settings.theme} onChange={(e) => editSettings({ theme: e.target.value as typeof settings.theme })}><option value="system">Match system</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+        <label>Send every new image to Eagle<input type="checkbox" checked={eagle} onChange={(e) => setAutoEagle(e.target.checked)} /></label>
         <FolderForm />
         <KeyForm />
         <a href="/?ui=classic">Open the full ima2 interface</a>
