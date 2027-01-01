@@ -9,6 +9,7 @@ from `ui/` (the classic UI), and the server needs no changes to host a new one.
 |---|---|
 | `kit/` | UI-agnostic TypeScript client: catalog, keys, uploads, media jobs, workflow jobs, live events, history, prices, route choice, vendor logos. Also a development fake server. |
 | `kit/assets/vendors/` | Official logos of every model maker and route provider, with `manifest.json` recording source, date and usage notes. The server serves this folder at `/media-assets/vendors/`. |
+| `mini/` | Image Studio, this repository's own UI: one generation panel over a feed of runs, fal only. The Mac app opens it. |
 | `main/` | Studio with a feed, image, video, remix, director, models and assets layout (Vite + React). |
 
 ## Run a studio
