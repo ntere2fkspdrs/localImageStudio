@@ -87,13 +87,17 @@ app_rules() {
 
 (deny file-write*)
 (deny file-read* (subpath "/Users") (subpath "/Volumes") (subpath "/private/tmp") (subpath "/private/var/folders") (subpath "/private/var/root"))
+; The folders above its own, by name only: without them it cannot find its own parts.
 (allow file-read-metadata
   (literal "/Users") (literal (param "HOME")) (literal (param "LIBRARY")) (literal (param "APP_SUPPORT")) (literal (param "BASE"))
+  (literal (string-append (param "BASE") "/current"))
   (literal (param "PICTURES")) (literal (param "LOGS_PARENT")))
 (allow file-read* file-write*
   (subpath (param "DATA")) (subpath (param "SUPPORT")) (subpath (param "LOGS")) (subpath (param "SAVE"))
   (subpath (param "TMP")) (subpath (param "CACHE")))
-(allow file-read* (subpath (param "APP")) (subpath (param "INBOX")))
+(allow file-read* (subpath (param "APP")) (subpath (param "INBOX"))
+  (literal (string-append (param "HOME") "/.CFUserTextEncoding")) (subpath (string-append (param "LIBRARY") "/Fonts"))
+  (subpath (string-append (param "LIBRARY") "/Keyboard Layouts")) (subpath (string-append (param "LIBRARY") "/Input Methods")))
 (allow file-read-metadata file-write-data (literal (param "ASKS")))
 (allow file-write-data (literal "/dev/null") (literal "/dev/zero") (literal "/dev/tty") (literal "/dev/dtracehelper"))
 
@@ -109,7 +113,7 @@ app_rules() {
 
 ; Other apps' settings. Its own and the system-wide ones, such as dark mode, stay readable.
 (deny user-preference-read)
-(allow user-preference-read (preference-domain "kCFPreferencesAnyApplication" "local.imagestudio.app"))
+(allow user-preference-read (preference-domain "kCFPreferencesAnyApplication" "kcfpreferencesanyapplication" "com.apple.universalaccess" "com.apple.hitoolbox" "local.imagestudio.app"))
 (deny user-preference-write)
 (allow user-preference-write (preference-domain "local.imagestudio.app"))
 
