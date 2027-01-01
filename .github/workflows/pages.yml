@@ -1,0 +1,88 @@
+name: Deploy GitHub Pages
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_sha:
+        description: Published stable package source commit
+        required: true
+        type: string
+      release_version:
+        description: Published stable package version
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      RELEASE_SHA: ${{ inputs.release_sha }}
+      RELEASE_VERSION: ${{ inputs.release_version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v5
+        with:
+          ref: ${{ inputs.release_sha }}
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            site/package-lock.json
+      - name: Validate release inputs before publication work
+        run: node scripts/pages-publication-gate.mjs validate-inputs
+      - name: Pin the package npm toolchain
+        run: |
+          node --input-type=module -e '
+            import { readFileSync } from "node:fs";
+            import { spawnSync } from "node:child_process";
+            const npm = JSON.parse(readFileSync("package.json", "utf8")).packageManager;
+            if (typeof npm !== "string" || !/^npm@[0-9]+\.[0-9]+\.[0-9]+$/.test(npm)) throw Error("Invalid npm toolchain");
+            const result = spawnSync("npm", ["install", "--global", npm], { stdio: "inherit", shell: false });
+            process.exit(result.status ?? 1);
+          '
+      - name: Install release verification dependencies
+        run: npm ci
+      - name: Verify published artifact and provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git fetch origin --tags
+          node scripts/release-contract.mjs finalize-check "$RELEASE_VERSION" "$RELEASE_SHA"
+      - name: Install the exact published package in an owned directory
+        run: |
+          PAGES_INSTALL_ROOT="$(mktemp -d "$RUNNER_TEMP/ima2-pages-install.XXXXXX")"
+          npm install --prefix "$PAGES_INSTALL_ROOT" "ima2-gen@$RELEASE_VERSION"
+          echo "PAGES_INSTALL_ROOT=$PAGES_INSTALL_ROOT" >> "$GITHUB_ENV"
+      - name: Check the installed offline runtime
+        run: |
+          cd "$PAGES_INSTALL_ROOT"
+          node "$PAGES_INSTALL_ROOT/node_modules/ima2-gen/bin/ima2.js" doctor --installation --json > "$PAGES_INSTALL_ROOT/doctor.json"
+      - name: Bind site source to registry and installed runtime
+        run: node scripts/pages-publication-gate.mjs verify --report "$PAGES_INSTALL_ROOT/doctor.json"
+      - run: npm --prefix site ci --no-audit --no-fund
+      - run: npm --prefix site run build
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: site/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5

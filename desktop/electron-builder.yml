@@ -1,0 +1,153 @@
+# Two-package layout: this directory is the dev package (Electron toolchain),
+# the repository root is the app package (server + production node_modules).
+# Build:  npm run prepare:app && npm run dist   (from desktop/)
+appId: com.lidge.ima2
+productName: ima2
+copyright: Copyright © 2026 lidge-jun
+artifactName: ${productName}-${version}-${os}-${arch}.${ext}
+
+directories:
+  app: ..
+  buildResources: build
+  output: dist
+
+extraMetadata:
+  main: desktop/main.mjs
+  desktopName: ima2.desktop
+
+# Rebuild native modules (better-sqlite3 etc.) against Electron's ABI.
+npmRebuild: true
+nodeGypRebuild: false
+buildDependenciesFromSource: false
+# The server runs as a plain Node child process (ELECTRON_RUN_AS_NODE) with a
+# real cwd and ESM imports, so the app tree must stay on disk, not in an asar.
+asar: false
+
+files:
+  - package.json
+  - server.js
+  - config.js
+  - bin/**/*.js
+  - lib/**/*.js
+  - packages/provider-agy/index.js
+  - packages/provider-agy/package.json
+  - routes/**/*.js
+  - ui/dist/**
+  - studios/kit/assets/vendors/**
+  - skills/**
+  - assets/card-news/templates/**
+  - assets/mcp-snapshots/**
+  - assets/logo.png
+  - assets/brand/mark.svg
+  - assets/brand/favicon.svg
+  - desktop/main.mjs
+  - desktop/preload.cjs
+  - desktop/lib/**
+  - desktop/pages/**
+  # lib/icons.mjs regenerates missing icons at boot via this script (needs assets/logo.png,
+  # assets/brand/mark.svg and assets/brand/favicon.svg).
+  - desktop/scripts/make-icons.mjs
+  - desktop/build/icon.png
+  - desktop/build/tray*.png
+  - desktop/build/*.ico
+  - "!desktop/node_modules"
+  - "!desktop/dist"
+  - "!ui/node_modules"
+  - "!**/*.ts"
+  - "!**/*.map"
+  - "!**/*.tsbuildinfo"
+  - "!node_modules/typescript/**"
+  - "!node_modules/tsx/**"
+  - "!node_modules/node-gyp/**"
+  - "!node_modules/@types/**"
+
+# Generates the gitignored app/tray icons before packaging so every build path
+# (npm run dist, npx electron-builder, CI) ships a real icon set.
+beforeBuild: build/ensure-icons.mjs
+
+# Runs before electron-builder signs the bundle, awaiting its imported keychain
+# before resolving the sidecar identity. With asar:false the whole
+# production node_modules tree ships as loose files, and electron-builder does
+# not sign Mach-O binaries it did not place there. Seven of them have no file
+# extension (codex, rg, zsh, macos-trash, esbuild), so notarization rejects the
+# upload unless they are signed here first.
+# after-pack.mjs first fails the build if any production dependency or vendor logo asset
+# is absent from the packaged app, then runs sign-extra-binaries.mjs.
+afterPack: build/after-pack.mjs
+
+# The updater reads this metadata from the packaged app. Draft creation keeps a
+# release invisible to installed updaters until a release operator publishes it.
+electronUpdaterCompatibility: ">=2.16"
+publish:
+  provider: github
+  owner: lidge-ai
+  repo: ima2-gen
+  releaseType: draft
+  tagNamePrefix: desktop-v
+
+mac:
+  category: public.app-category.graphics-design
+  icon: build/icon.png
+  target:
+    - target: dmg
+      arch: [arm64]
+    - target: zip
+      arch: [arm64]
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
+  # Distribution is Apple Silicon only for now; re-adding x64 here is what widens
+  # both packaging and verification, since the verifier derives its architecture
+  # list from this target set.
+  #
+  # PR previews explicitly disable signing/notarization. Trusted CI requires
+  # forceCodeSigning, distribution signing and notarization, then verifies every
+  # declared architecture installer. Local builds retain the explicit notarize opt-in.
+  # Required CI signing inputs:
+  #   CSC_LINK, CSC_KEY_PASSWORD (Developer ID Application .p12)
+  #   APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID  (notarytool)
+  notarize: false
+  extendInfo:
+    LSUIElement: false
+    NSCameraUsageDescription: ima2 does not use the camera.
+
+dmg:
+  contents:
+    - { x: 130, y: 220 }
+    - { x: 410, y: 220, type: link, path: /Applications }
+
+win:
+  icon: build/icon.ico
+  # One NSIS installer per architecture; the release publishes x64 and arm64
+  # installers and a merged latest.yml that lets electron-updater pick its own
+  # arch. No zip: every shipped Windows package is an NSIS install, which is
+  # what the in-app updater assumes.
+  #
+  # No arch list: a configured `arch:` overrides the --x64/--arm64 flag, which
+  # is how each CI matrix leg pins the architecture of the runner it is on.
+  target:
+    - nsis
+  # Authenticode signing: set WIN_CSC_LINK / WIN_CSC_KEY_PASSWORD in CI. When
+  # they are absent the build ships unsigned and the release notes say so.
+
+nsis:
+  # A multi-arch build must still produce ima2-<v>-win-<arch>.exe per arch;
+  # a combined "all architectures" installer would not match the release
+  # asset contract the download page expects.
+  buildUniversalInstaller: false
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  shortcutName: ima2
+  deleteAppDataOnUninstall: false
+
+linux:
+  icon: build/icon.png
+  category: Graphics
+  synopsis: Local-first visual generation studio
+  maintainer: lidge-jun
+  # No arch list, same reason as win: each CI leg passes --x64 or --arm64.
+  target:
+    - AppImage
+    - deb

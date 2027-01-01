@@ -1,0 +1,250 @@
+@import "./remix.css";
+.director-layout {
+  display: grid;
+  grid-template-columns: 230px minmax(0, 1fr);
+  gap: 12px;
+  padding: 12px;
+  min-height: calc(100dvh - var(--topbar-h));
+}
+.director-sidebar {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  padding: 14px;
+  display: grid;
+  align-content: start;
+  gap: 28px;
+}
+.director-sidebar nav,
+.director-elements {
+  display: grid;
+  gap: 6px;
+}
+.director-sidebar nav a,
+.director-elements button {
+  padding: 10px;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: transparent;
+  text-decoration: none;
+  text-align: left;
+  color: var(--text-dim);
+}
+.director-sidebar nav a[aria-current="page"],
+.director-elements button:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+.director-elements {
+  font-size: 12px;
+}
+.director-main {
+  min-width: 0;
+  border-radius: var(--radius-l);
+  background: var(--surface);
+  padding: 32px;
+}
+.director-heading {
+  display: grid;
+  gap: 6px;
+  padding: 4px 0 24px;
+  max-width: 960px;
+}
+.director-form {
+  max-width: 960px;
+  display: grid;
+  gap: 14px;
+}
+/* Settings read as one even grid of labelled tiles: name above, value below, the same height. */
+.director-form > .workflow-params {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: 8px;
+}
+.director-form > .workflow-params > .field,
+.director-form > .workflow-params > .workflow-switch {
+  min-height: 54px;
+  padding: 8px 12px;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  align-content: center;
+}
+.director-form > .workflow-params > .field input {
+  /* A text setting fills its tile; its own width would push a narrow grid past the screen. */
+  width: 100%;
+  min-width: 0;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: 14px;
+  font-weight: 600;
+}
+.director-form > .workflow-params > .field:focus-within {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+.director-form > .workflow-params > .field input::placeholder {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+.director-form > .workflow-params > .field input:focus-visible {
+  outline: none;
+}
+.director-form > .workflow-params > .workflow-switch {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.director-composer {
+  display: grid;
+  gap: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  padding: 16px;
+}
+.director-composer textarea {
+  min-height: 100px;
+}
+.director-feed {
+  margin-top: 40px;
+  max-width: 960px;
+  display: grid;
+  gap: 16px;
+}
+@media (max-width: 600px) {
+  .director-form > .workflow-params {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.director-form > .workflow-params > * {
+  min-width: 0;
+  word-break: keep-all;
+}
+@media (max-width: 900px) {
+  .director-layout {
+    display: block;
+  }
+  .director-sidebar {
+    margin-bottom: 12px;
+    gap: 12px;
+  }
+  .director-sidebar nav {
+    display: flex;
+    overflow-x: auto;
+  }
+  .director-sidebar nav a {
+    white-space: nowrap;
+  }
+  .director-main {
+    padding: 18px;
+  }
+  .director-heading {
+    padding: 24px 0;
+  }
+}
+
+.director-sidebar, .director-elements button, .director-heading { min-width: 0; overflow-wrap: anywhere; }
+.director-sidebar nav a:focus-visible, .director-elements button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+
+/* Cut list: shots in order, each a prompt with its length; replaces the single length while it is on. */
+.cut-mode {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.cut-list {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.cut-list ol {
+  min-width: 0;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.cut {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  min-width: 0;
+}
+.cut-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.cut-name {
+  font-weight: 600;
+  font-size: 13px;
+}
+.cut-tools {
+  margin-left: auto;
+  display: flex;
+  gap: 2px;
+}
+.cut-tool {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: var(--text-dim);
+}
+.cut-tool:hover:not(:disabled) {
+  background: var(--surface-3);
+  color: var(--text);
+}
+.cut-tool:disabled {
+  opacity: 0.35;
+}
+.cut-up svg {
+  transform: rotate(180deg);
+}
+.director-composer .cut textarea {
+  width: 100%;
+  min-width: 0;
+  min-height: 60px;
+  padding: 8px 10px;
+  border-radius: var(--radius-s);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--text);
+  resize: vertical;
+}
+.cut-seconds {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--text-dim);
+}
+.cut-seconds input {
+  width: 64px;
+  height: 28px;
+}
+.cut-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.cut-foot .chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.cut-sum {
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
