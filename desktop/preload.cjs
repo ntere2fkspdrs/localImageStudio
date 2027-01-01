@@ -54,6 +54,7 @@ if (window.location.protocol === "file:") {
     platform: process.platform,
     ...updateBridge,
     openSettings: () => ipcRenderer.invoke("desktop:open-settings"),
+    pickImages: () => ipcRenderer.invoke("desktop:pick-images"),
     chooseFolder: () => ipcRenderer.invoke("desktop:choose-folder"),
   });
 }

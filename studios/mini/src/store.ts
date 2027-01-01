@@ -74,6 +74,7 @@ export async function addFiles(files: readonly File[]): Promise<void> {
   for (const file of images) {
     set({ uploading: state.uploading + 1 });
     try {
+      await file.slice(0, 1).arrayBuffer().catch(() => { throw new Error("macOS keeps Image Studio out of that folder. Use the + button instead."); });
       const upload = await client.uploads.put(file, file.type, file.name);
       // A plain upload can be cleaned up by the server; an element is a kept copy.
       const element = await client.elements.fromUpload({ inputId: upload.inputId, name: file.name.slice(0, 60) || "Reference", kind: "product" });
@@ -318,7 +319,7 @@ export function remove(item: HistoryItem): void {
   views.clear();
   deleting.set(id, { item, timer: setTimeout(() => void sendDelete(id), UNDO_MS) });
   set({ items: state.items.filter((i) => i.historyId !== id), viewing: null });
-  notify("Image moved to Trash", () => undelete(id));
+  notify("Image deleted", () => undelete(id));
 }
 
 function undelete(id: string): void {

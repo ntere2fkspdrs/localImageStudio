@@ -114,17 +114,18 @@ function SettingsMenu() {
 }
 
 function FolderForm() {
-  const [dir, setDir] = useState(""), [saved, setSaved] = useState<string | null>(null), [problem, setProblem] = useState("");
-  useEffect(() => { localSettings().then((s) => { setDir((typed) => typed || (s.saveDir ?? "")); setSaved(s.saveDir); setProblem((now) => now || (s.saveError ?? "")); }, () => undefined); }, []);
+  const [dir, setDir] = useState(""), [only, setOnly] = useState<string | null>(null), [saved, setSaved] = useState<string | null>(null), [problem, setProblem] = useState("");
+  useEffect(() => { localSettings().then((s) => { setOnly(s.onlyDir); setDir((typed) => typed || (s.saveDir ?? "")); setSaved(s.saveDir); setProblem((now) => now || (s.saveError ?? "")); }, () => undefined); }, []);
   const keep = async (path: string | null) => {
     try { const { saveDir } = await setSaveDir(path); setSaved(saveDir); setDir(saveDir ?? ""); setProblem(""); } catch (error) { setProblem(error instanceof Error ? error.message : "Could not use that folder"); }
   };
   return (
     <form className="key-form" onSubmit={(e) => { e.preventDefault(); void keep(dir.trim() || null); }}>
       <label htmlFor="save-dir">Also save new images to</label>
-      <div><input id="save-dir" value={dir} onChange={(e) => setDir(e.target.value)} placeholder="Off. Paste a folder, e.g. ~/Pictures" spellCheck={false} />
+      <div><input id="save-dir" value={dir} onChange={(e) => setDir(e.target.value)} readOnly={only !== null} placeholder={only ? "Off. Saves to Pictures / Image Studio" : "Off. Paste a folder, e.g. ~/Pictures"} spellCheck={false} />
         {dir.trim() !== (saved ?? "") ? <button type="submit" className="solid-button">Save</button>
           : saved ? <button type="button" className="text-button" onClick={() => void keep(null)}>Turn off</button>
+          : only ? <button type="button" className="solid-button" onClick={() => void keep(only)}>Turn on</button>
           : chooseFolder && <button type="button" className="solid-button" onClick={() => void chooseFolder?.().then((path) => { if (path) void keep(path); })}>Choose</button>}
       </div>
       {problem && <p role="alert">{problem}</p>}

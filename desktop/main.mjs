@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { pickImages, readBox, routeThroughBox } from "./lib/box.mjs";
 import { createSettingsStore } from "./lib/settings.mjs";
 import { resolveIconPaths } from "./lib/icons.mjs";
 import { ServerSupervisor } from "./lib/server.mjs";
@@ -123,7 +124,10 @@ function hiddenTrayNotifier(tray) {
 
 function createActions({ settingsStore, supervisor, windows, popup, updater }) {
   const configDir = () => settingsStore.get().configDir || process.env.IMA2_CONFIG_DIR || join(homedir(), ".ima2");
+  const box = readBox();
+  routeThroughBox(box, { shell, clipboard, dialog, generatedDir: () => join(configDir(), "generated") });
   return {
+    pickImages: () => pickImages(box),
     openApp: () => { if (isMac) app.dock?.show(); windows.showMain(); },
     openInBrowser: () => { if (supervisor.url) void shell.openExternal(supervisor.url); },
     openGenerated: () => shell.openPath(join(configDir(), "generated")),

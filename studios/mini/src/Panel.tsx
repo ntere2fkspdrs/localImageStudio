@@ -1,6 +1,7 @@
 /** The generation panel: every control for a run, over the results. Minimises to a slim bar. */
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { ArrowUp, ChevronDown, Copy, Gauge, ImagePlus, Layers, Loader2, Maximize2, Sparkles, X } from "lucide-react";
+import { pickImages } from "./local.ts";
 import { Choice, Menu } from "./Menu.tsx";
 import { PromptBox, type PromptHandle } from "./PromptBox.tsx";
 import { MODELS, RATIOS, RESOLUTIONS, modelById, sizeFor, usd } from "./models.ts";
@@ -93,7 +94,7 @@ function Open() {
             </figure>
           ))}
           {draft.refs.length < model.maxRefs && (
-            <button type="button" className={draft.refs.length ? "ref-add small" : "ref-add"} aria-label="Add reference images" title="Click, paste or drop images" onClick={() => file.current?.click()}>
+            <button type="button" className={draft.refs.length ? "ref-add small" : "ref-add"} aria-label="Add reference images" title="Click, paste or drop images" onClick={() => void pickImages().then((files) => { if (files) void addFiles(files); else file.current?.click(); }, () => file.current?.click())}>
               {uploading > 0 ? <Loader2 size={16} className="spin" /> : <ImagePlus size={16} />}{!draft.refs.length && <span>References</span>}
             </button>
           )}

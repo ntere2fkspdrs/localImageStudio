@@ -42,6 +42,8 @@ export function registerIpc({ settingsStore, supervisor, actions, info }) {
   handle("desktop:server:use-bundled", () => actions.useBundledServer());
   handle("desktop:open-app", () => actions.openApp());
   handle("desktop:open-settings", () => actions.openSettings(), { allowServed: true });
+  // Null outside the sandbox; see box.mjs.
+  handle("desktop:pick-images", () => actions.pickImages(), { allowServed: true });
   // The person picks the folder in the system dialog; the page only learns which one.
   handle("desktop:choose-folder", async (e) => {
     const options = { properties: ["openDirectory", "createDirectory"] };

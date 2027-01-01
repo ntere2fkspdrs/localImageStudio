@@ -16,9 +16,19 @@ import { requireRuntimeContext, type RouteRuntimeContext, type RuntimeContext } 
 const EAGLE_URL = "http://localhost:41595/api/v2/item/add";
 let lastSaveError: string | null = null;
 
+/** In the Mac app's sandbox this is the only folder outside our own that macOS lets us write to. */
+const onlySaveDir = (): string | null => process.env.IMAGE_STUDIO_SAVE || null;
+
 async function readSaveDir(ctx: RuntimeContext): Promise<string | null> {
   const mini = (await readConfigFileSafe(ctx.config.storage.configFile)).mini as { saveDir?: unknown } | undefined;
   return typeof mini?.saveDir === "string" && mini.saveDir ? mini.saveDir : null;
+}
+
+async function assertAllowed(dir: string): Promise<void> {
+  const only = onlySaveDir();
+  if (!only) return;
+  const root = await realpath(only);
+  if (dir !== root && !dir.startsWith(root + sep)) throw new Error("Image Studio can only save to " + only);
 }
 
 /** The folder as an absolute path, or an error a person can act on. */
@@ -26,6 +36,7 @@ async function checkSaveDir(raw: string, generatedDir: string): Promise<string> 
   const typed = raw.trim();
   const path = typed === "~" || typed.startsWith("~/") ? join(homedir(), typed.slice(1)) : typed;
   if (!isAbsolute(path)) throw new Error("Enter the full path of the folder, starting with / or ~");
+  if (onlySaveDir()) await assertAllowed(await realpath(path).catch(() => path));
   const info = await stat(path).catch(() => null);
   if (!info?.isDirectory()) throw new Error("That folder does not exist");
   const dir = await realpath(path);
@@ -53,6 +64,7 @@ async function saveCopies(ctx: RuntimeContext, event: BusEvent): Promise<void> {
   if (files.length === 0) return;
   const dir = await readSaveDir(ctx);
   if (!dir) return;
+  await assertAllowed(dir);
   for (const filename of files) {
     const source = resolveInGenerated(ctx.rootDir, filename);
     const sidecar = await readConfigFileSafe(source + ".json");
@@ -96,7 +108,7 @@ export function registerMiniStudioRoutes(app: Express, ctxRaw: RouteRuntimeConte
   });
 
   app.get("/api/mini/settings", async (_req: Request, res: Response) => {
-    res.json({ saveDir: await readSaveDir(ctx), saveError: lastSaveError, generatedDir: ctx.config.storage.generatedDir });
+    res.json({ saveDir: await readSaveDir(ctx), saveError: lastSaveError, onlyDir: onlySaveDir(), generatedDir: ctx.config.storage.generatedDir });
   });
 
   app.put("/api/mini/settings", async (req: Request, res: Response) => {

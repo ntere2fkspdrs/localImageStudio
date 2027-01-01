@@ -493,6 +493,7 @@ _Tests considered "runtime-importing" if they import from `../lib/`, `../routes/
 - `tests/core-selection-transport.test.ts`
 - `tests/current-image-actions-readiness-contract.test.ts`
 - `tests/desktop-app-lifecycle.test.ts`
+- `tests/desktop-box.test.ts`
 - `tests/desktop-bundled-deps.test.ts`
 - `tests/desktop-context-menu.test.ts`
 - `tests/desktop-edit-menu.test.ts`
