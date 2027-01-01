@@ -42,6 +42,10 @@ export interface Run {
   meta?: RunMeta;
 }
 
+/** How results are shown: runs with their prompt beside them, or images only. */
+export interface View { layout: "runs" | "grid"; columns: number; square: boolean }
+export const VIEW: View = { layout: "runs", columns: 2, square: false };
+
 export interface Settings { confirmAbove: number; theme: "system" | "light" | "dark"; skipUnknownPrice: boolean }
 export interface Notice { id: number; text: string; undo?: () => void }
 
@@ -65,6 +69,7 @@ export interface State {
   uploading: number;
   notices: Notice[];
   viewing: string | null;
+  look: View;
   /** Show only what was made up to the end of this day (YYYY-MM-DD). */
   until: string | null;
   /** Gigs shown as tabs, in the order they were first opened. */
@@ -105,7 +110,7 @@ export const client = createStudioClient({ browserId: browserId(), sessionId: "s
 export let state: State = {
   ready: false, offline: false, keyReady: null, draft: load("draft", DRAFT), panelOpen: load("panelOpen", true), settings: load("settings", SETTINGS),
   gigs: [], gigId: load<string | null>("gigId", null), query: "", starredOnly: false, items: [], cursor: null, loading: true,
-  jobs: {}, metas: load("runs", {}), dismissed: load<string[]>("dismissed", []), uploading: 0, notices: [], viewing: null,
+  jobs: {}, metas: load("runs", {}), dismissed: load<string[]>("dismissed", []), uploading: 0, notices: [], viewing: null, look: load("look", VIEW),
   until: null, tabs: load<string[]>("tabs", []), waits: load("waits", {}), noCredit: load("noCredit", false), inEagle: load<string[]>("inEagle", []),
 };
 const listeners = new Set<() => void>();
@@ -116,6 +121,7 @@ export function set(patch: Partial<State>): void {
   if ("panelOpen" in patch) save("panelOpen", state.panelOpen);
   if ("settings" in patch) save("settings", state.settings);
   if ("gigId" in patch) save("gigId", state.gigId);
+  if ("look" in patch) save("look", state.look);
   if ("tabs" in patch) save("tabs", state.tabs);
   if ("waits" in patch) save("waits", state.waits);
   if ("noCredit" in patch) save("noCredit", state.noCredit);

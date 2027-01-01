@@ -1,6 +1,6 @@
 /** What the studio does. Results and prompts live on the server; drafts and how each run was set up live in this browser. */
 import { isTerminal, savedFileInput, type HistoryItem, type Job } from "@ima2/studio-kit";
-import { client, load, notify, reason, save, set, state, UNDO_MS, type Draft, type Ref, type Run, type RunMeta, type Settings, type State } from "./core.ts";
+import { client, load, notify, reason, save, set, state, UNDO_MS, type Draft, type Ref, type Run, type RunMeta, type Settings, type State, type View } from "./core.ts";
 import { addToEagle, localSettings } from "./local.ts";
 import { MODELS, modelById, runPrice, sizeFor, usd } from "./models.ts";
 import { brokenTags, cleanName, compile, nextName, readable } from "./prompt.ts";
@@ -403,6 +403,7 @@ export async function moveRun(run: Run, gigId: string | null): Promise<void> {
   set({ items: state.gigId && state.gigId !== gigId ? items.filter((item) => !ids.has(item.historyId)) : items, ...(meta ? { metas: { ...state.metas, [run.runId]: { ...meta, gigId } } } : {}) });
   notify(gigId ? "Moved to " + (state.gigs.find((gig) => gig.id === gigId)?.name ?? "the gig") : "Taken out of its gig");
 }
+export const editLook = (patch: Partial<View>): void => set({ look: { ...state.look, ...patch } });
 export const editSettings = (patch: Partial<Settings>): void => set({ settings: { ...state.settings, ...patch } });
 
 export async function checkKey(): Promise<void> {

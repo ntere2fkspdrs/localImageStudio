@@ -352,3 +352,22 @@ test("click to copy, copies in a folder, and Eagle", async ({ page }) => {
   expect(eagle()[0]).toMatchObject({ name: "Saved twice: here/there @image1", tags: ["Seedream 5.5"], annotation: expect.stringContaining("$0.042") });
   expect(existsSync(String(eagle()[0]!.path))).toBe(true);
 });
+
+test("the view menu changes layout, size and crop, and remembers them", async ({ page }) => {
+  await open(page);
+  const tiles = page.locator(".tile"), width = async () => (await tiles.first().boundingBox())!.width;
+  const large = await width();
+  await page.getByRole("button", { name: "View", exact: true }).click();
+  await page.getByRole("radio", { name: /Small/ }).click();
+  await expect.poll(width).toBeLessThan(large * 0.6);
+  await page.getByRole("radio", { name: "Images only" }).click();
+  await page.getByLabel("Crop to squares").check();
+  await expect(page.getByRole("article")).toHaveCount(0);
+  await page.reload();
+  await expect(tiles.nth(3)).toBeVisible();
+  const box = (await tiles.first().boundingBox())!;
+  expect(Math.abs(box.width - box.height)).toBeLessThan(2);
+  expect((await tiles.nth(3).boundingBox())!.y).toBe(box.y); // four in a row
+  await tiles.first().getByRole("button", { name: "View image" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+});

@@ -1,6 +1,6 @@
 /** The top bar: gigs, search, going back to a date, this month's spend, settings. And what peeks out under it. */
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, CalendarDays, ChevronsUpDown, Loader2, Plus, Search, Settings as Gear, Star, X } from "lucide-react";
+import { ArrowUp, CalendarDays, ChevronsUpDown, LayoutGrid, Loader2, Plus, Search, Settings as Gear, Star, X } from "lucide-react";
 import { set, useStudio } from "./core.ts";
 import { BILLING } from "./Feed.tsx";
 import { chooseFolder, localSettings, setSaveDir } from "./local.ts";
@@ -8,7 +8,7 @@ import { Choice, Menu } from "./Menu.tsx";
 import { usd } from "./models.ts";
 import { useMaking } from "./Panel.tsx";
 import { monthSpend } from "./runs.ts";
-import { createGig, editSettings, openGig, saveKey, setFilter } from "./store.ts";
+import { createGig, editLook, editSettings, openGig, saveKey, setFilter } from "./store.ts";
 
 export function TopBar() {
   const starredOnly = useStudio((s) => s.starredOnly);
@@ -25,6 +25,7 @@ export function TopBar() {
       <label className="search"><Search size={16} /><input type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Search prompts and models" aria-label="Search" /></label>
       <div className="top-right">
         <Spend />
+        <ViewMenu />
         <DateJump />
         <button type="button" className="icon-button" aria-pressed={starredOnly} aria-label="Starred only" title="Starred only" onClick={() => setFilter({ starredOnly: !starredOnly })}><Star size={18} /></button>
         <SettingsMenu />
@@ -67,6 +68,24 @@ function DateJump() {
         {choices.map(([label, day]) => <Choice key={label} on={day === until} onPick={() => { setFilter({ until: day }); close(); }}>{label}</Choice>)}
         <div className="menu-form"><input type="date" aria-label="Date" max={dateText(new Date())} defaultValue={until ?? ""} onChange={(e) => { if (e.target.value) setFilter({ until: e.target.value }); }} /></div>
       </>)}
+    </Menu>
+  );
+}
+
+const LAYOUTS = [["runs", "With prompts"], ["grid", "Images only"]] as const;
+const SIZES = [[2, "Large"], [3, "Medium"], [4, "Small"], [6, "Tiny"]] as const;
+
+function ViewMenu() {
+  const look = useStudio((s) => s.look);
+  return (
+    <Menu label="View" align="right" className="icon-button" trigger={<LayoutGrid size={18} />}>{() => (
+      <div role="group" aria-label="View options">
+        <p className="menu-title">Show</p>
+        {LAYOUTS.map(([layout, label]) => <Choice key={layout} on={look.layout === layout} onPick={() => editLook({ layout })}>{label}</Choice>)}
+        <p className="menu-title">Image size</p>
+        {SIZES.map(([columns, label]) => <Choice key={columns} on={look.columns === columns} onPick={() => editLook({ columns })}>{label}<small>{columns} across</small></Choice>)}
+        <label className="menu-check">Crop to squares<input type="checkbox" checked={look.square} onChange={(e) => editLook({ square: e.target.checked })} /></label>
+      </div>)}
     </Menu>
   );
 }
