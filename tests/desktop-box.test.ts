@@ -19,7 +19,7 @@ describe("sandboxed Mac app", () => {
   it("asks the launcher for fal pages only, and shows every other link", async (t) => {
     if (process.platform === "win32") return t.skip("no named pipes");
     const dir = mkdtempSync(join(tmpdir(), "box-"));
-    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
     const asks = join(dir, "asks"), shown: string[] = [], copied: string[] = [];
     writeFileSync(asks, "");
     const shell = {} as { openExternal: (url: string) => Promise<unknown>; openPath: (path: string) => Promise<unknown> };
@@ -34,7 +34,7 @@ describe("sandboxed Mac app", () => {
   it("returns the picked images, and nothing that is not one", async (t) => {
     if (process.platform === "win32") return t.skip("no named pipes");
     const dir = mkdtempSync(join(tmpdir(), "box-"));
-    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
     const asks = join(dir, "asks");
     writeFileSync(asks, "");
     const images = await pickImages({ asks, inbox: dir }, { sleep: async () => {
