@@ -1,12 +1,13 @@
 import type { Express, Request, Response } from "express";
 import { constants } from "node:fs";
-import { access, copyFile, realpath, stat } from "node:fs/promises";
+import { access, copyFile, realpath, rename, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { extname, isAbsolute, join, resolve, sep } from "node:path";
 import { resolveInGenerated } from "../lib/assetLifecycle.js";
 import { updateConfigFileAtomic } from "../lib/configFileStore.js";
 import { errInfo } from "../lib/errInfo.js";
 import { subscribe, type BusEvent } from "../lib/eventBus.js";
+import { getHistoryIndex, invalidateHistoryIndex } from "../lib/historyIndex.js";
 import { logError } from "../lib/logger.js";
 import { readConfigFileSafe } from "../lib/providers/media/credentials.js";
 import { requireRuntimeContext, type RouteRuntimeContext, type RuntimeContext } from "../lib/runtimeContext.js";
@@ -73,6 +74,28 @@ async function saveCopies(ctx: RuntimeContext, event: BusEvent): Promise<void> {
   lastSaveError = null;
 }
 
+/**
+ * fal gets "Figure 1" where the person wrote "@cat", and only that is stored with the image. This adds the prompt as it
+ * was written, which search already looks at. Runs are named by id; their files carry "<run id>.<place>".
+ */
+async function rememberPrompts(ctx: RuntimeContext, prompts: ReadonlyMap<string, string>): Promise<number> {
+  const { rows } = await getHistoryIndex(ctx.config.storage.generatedDir);
+  let changed = 0;
+  for (const row of rows) {
+    const id = typeof row.requestId === "string" ? row.requestId : "";
+    const written = prompts.get(id) ?? prompts.get(id.replace(/\.\d+$/, ""));
+    if (written === undefined || row.userPrompt === written) continue;
+    const file = resolveInGenerated(ctx.rootDir, row.filename) + ".json";
+    const sidecar = await readConfigFileSafe(file);
+    if (sidecar.requestId !== id) continue;
+    await writeFile(file + ".new", JSON.stringify({ ...sidecar, userPrompt: written }, null, 2));
+    await rename(file + ".new", file);
+    changed += 1;
+  }
+  if (changed > 0) invalidateHistoryIndex();
+  return changed;
+}
+
 interface EagleItem { path: string; name: string; tags: string[]; annotation: string }
 
 async function sendToEagle(item: EagleItem): Promise<{ status: number; error?: string }> {
@@ -126,6 +149,20 @@ export function registerMiniStudioRoutes(app: Express, ctxRaw: RouteRuntimeConte
     });
     lastSaveError = null;
     return res.json({ saveDir });
+  });
+
+  app.post("/api/mini/prompts", async (req: Request, res: Response) => {
+    const list: unknown[] = Array.isArray(req.body?.prompts) ? req.body.prompts.slice(0, 500) : [];
+    const prompts = new Map(list.flatMap((entry) => {
+      const { id, text: written } = (entry ?? {}) as { id?: unknown; text?: unknown };
+      return typeof id === "string" && id && typeof written === "string" ? [[id, written.slice(0, 20_000)] as const] : [];
+    }));
+    try {
+      res.json({ changed: prompts.size ? await rememberPrompts(ctx, prompts) : 0 });
+    } catch (error) {
+      logError("mini", "prompts", error);
+      res.status(500).json({ error: errInfo(error).message });
+    }
   });
 
   app.post("/api/mini/eagle", async (req: Request, res: Response) => {

@@ -81,7 +81,9 @@ export function folderByFilePath(): Map<string, string> {
 type Scope = { favoriteSet: Set<string>; folders: Map<string, string> };
 
 function searched(row: HistoryIndexRow, q: string): boolean {
-  return [row.prompt, row.userPrompt, row.model, row.filename].some((text) => typeof text === "string" && text.toLowerCase().includes(q));
+  const texts = [row.prompt, row.userPrompt, row.model, row.filename].filter((text) => typeof text === "string").map((text) => text.toLowerCase());
+  // Every word has to be somewhere, in any order.
+  return q.split(/\s+/).every((word) => texts.some((text) => text.includes(word)));
 }
 
 /** Every filter except the page cursor. skipModel leaves the model filter out, for the model counts. */

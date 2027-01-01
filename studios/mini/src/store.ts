@@ -1,10 +1,10 @@
 /** What the studio does. Results and prompts live on the server; drafts and how each run was set up live in this browser. */
 import { isTerminal, savedFileInput, type HistoryItem, type Job } from "@ima2/studio-kit";
 import { client, load, notify, reason, save, set, state, UNDO_MS, type Draft, type Ref, type Run, type RunMeta, type Settings, type State, type View } from "./core.ts";
-import { addToEagle, LocalError, localSettings } from "./local.ts";
+import { addToEagle, LocalError, localSettings, rememberPrompts } from "./local.ts";
 import { MODELS, modelById, runPrice, sizeFor, usd } from "./models.ts";
 import { brokenTags, cleanName, compile, nextName, readable } from "./prompt.ts";
-import { jobIds, outOfCredit, perRequest, runIdOf, waitKey } from "./runs.ts";
+import { hasTags, jobIds, outOfCredit, perRequest, runIdOf, waitKey, writtenPrompt } from "./runs.ts";
 
 const PROVIDER = "fal";
 const PAGE = 60;
@@ -233,6 +233,16 @@ export async function more(): Promise<void> {
   } catch (error) { if (mine === listing) { set({ loading: false }); notify(reason(error)); } }
 }
 
+/** Once, for runs from before prompts were stored with their tag names, and for any that were cut short. */
+async function nameOldRuns(): Promise<void> {
+  const due = Object.values(state.metas).filter((meta) => !meta.named && hasTags(meta));
+  for (let at = 0; at < due.length; at += 500) {
+    const some = due.slice(at, at + 500);
+    try { await rememberPrompts(some.map(writtenPrompt)); } catch { return; } // tried again next time
+    set({ metas: { ...state.metas, ...Object.fromEntries(some.filter((meta) => state.metas[meta.jobId]).map((meta) => [meta.jobId, { ...state.metas[meta.jobId]!, named: true }])) } });
+  }
+}
+
 /** A finished job's files: put them in the gig the run was started in, then show them. */
 async function collect(jobId: string): Promise<void> {
   const meta = state.metas[runIdOf(jobId)], job = state.jobs[jobId];
@@ -249,6 +259,7 @@ async function collect(jobId: string): Promise<void> {
         const fits = (!state.gigId || state.gigId === gigId) && !state.starredOnly && !state.query && !state.until;
         set({ jobs: without(state.jobs, [jobId]), noCredit: false, ...(fits ? { items: merge(state.items, mine) } : {}), ...counted(page.items) });
         if (meta && job) learnWait(meta, (Date.now() - new Date(job.createdAt).getTime()) / 1000);
+        if (meta && hasTags(meta)) void rememberPrompts([writtenPrompt(meta)]).catch(() => undefined);
         void reportSaveError();
         void syncEagle();
         return;
@@ -475,7 +486,7 @@ export function start(): void {
     set({ gigs, tabs: state.tabs.filter(known) });
     if (state.gigId && !known(state.gigId)) openGig(null);
   }, () => undefined);
-  void refresh().then(syncJobs).then(syncEagle);
+  void refresh().then(syncJobs).then(nameOldRuns).then(syncEagle);
   void client.events.follow({
     onEvent: (event) => onJob(event.job),
     onGap: () => void syncJobs(),

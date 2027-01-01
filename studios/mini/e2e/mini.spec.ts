@@ -403,3 +403,30 @@ test("the Eagle switch sends new images only, once each, and waits for a closed 
   await expect(run(page, "Not for Eagle").getByRole("button", { name: "View image" })).toHaveCount(4, { timeout: 15_000 });
   expect(eagle()).toHaveLength(before + 8);
 });
+
+test("search finds tag names, in new and older runs, and words in any order", async ({ page }) => {
+  await open(page);
+  await page.locator("input[type=file]").setInputFiles([{ name: "cat.png", mimeType: "image/png", buffer: PNG }]);
+  await page.getByRole("textbox", { name: "Name of image1" }).fill("tabby");
+  await page.keyboard.press("Enter");
+  await write(page, "Put @ta");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("on a velvet sofa");
+  await go(page).click();
+  const sofa = run(page, "velvet sofa"), images = sofa.getByRole("button", { name: "View image" });
+  await expect(images).toHaveCount(4, { timeout: 20_000 });
+  const find = async (words: string) => { await page.getByRole("searchbox").fill(words); await expect(page.getByRole("article")).toHaveCount(1); await expect(images).toHaveCount(4); };
+  await find("tabby");
+  await find("sofa tabby");
+
+  // A run from before the names were stored: take them out of the files, as they used to be.
+  const folder = join(process.env.MINI_TEST_DIR!, "data", "generated");
+  for (const name of readdirSync(folder).filter((n) => n.endsWith(".json"))) {
+    const file = join(folder, name), sidecar = JSON.parse(readFileSync(file, "utf8"));
+    if (sidecar.userPrompt?.includes("@tabby")) writeFileSync(file, JSON.stringify({ ...sidecar, userPrompt: sidecar.prompt }));
+  }
+  await page.evaluate(() => { const runs = JSON.parse(localStorage.getItem("mini.runs")!); for (const r of Object.values(runs) as { named?: boolean }[]) delete r.named; localStorage.setItem("mini.runs", JSON.stringify(runs)); });
+  await page.reload();
+  await page.waitForTimeout(800);
+  await find("tabby");
+});

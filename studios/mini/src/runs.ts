@@ -4,6 +4,7 @@
  */
 import type { HistoryItem, Job } from "@ima2/studio-kit";
 import { modelById } from "./models.ts";
+import { readable } from "./prompt.ts";
 import type { Draft, Run, RunMeta } from "./core.ts";
 
 const PART = /^([0-9a-f-]{36})\.(\d+)$/;
@@ -70,3 +71,7 @@ export function monthSpend(metas: Readonly<Record<string, RunMeta>>, now = new D
 }
 
 export const outOfCredit = (message: string | undefined): boolean => /exhausted balance|user is locked/i.test(message ?? "");
+
+/** The prompt with its tags by name, for the server to keep: what fal got says "Figure 1" instead. */
+export const writtenPrompt = (meta: RunMeta): { id: string; text: string } => ({ id: meta.jobId, text: readable(meta.template, meta.refs) });
+export const hasTags = (meta: RunMeta): boolean => meta.refs.length > 0 && readable(meta.template, meta.refs) !== meta.template.trim();

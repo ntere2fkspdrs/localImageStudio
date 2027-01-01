@@ -18,6 +18,8 @@ async function ask<T>(method: string, path: string, body?: unknown): Promise<T> 
 
 export const localSettings = (): Promise<LocalSettings> => ask("GET", "settings");
 export const setSaveDir = (saveDir: string | null): Promise<{ saveDir: string | null }> => ask("PUT", "settings", { saveDir });
+/** Stores prompts as they were written, tags by name, so search finds them. */
+export const rememberPrompts = (prompts: { id: string; text: string }[]): Promise<unknown> => ask("POST", "prompts", { prompts });
 export const addToEagle = (item: HistoryItem, name: string, tags: string[], annotation: string): Promise<unknown> =>
   ask("POST", "eagle", { filename: item.historyId, name, tags, annotation });
 

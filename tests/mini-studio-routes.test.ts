@@ -77,3 +77,22 @@ test("Eagle gets the file's path, and a closed Eagle says so", async (t) => {
   assert.equal(closed.status, 503);
   assert.match((await closed.json() as { error: string }).error, /Open Eagle/);
 });
+
+test("a run's prompt is stored as it was written, and only for that run", async () => {
+  const { selectHistoryPage, parseHistoryQuery } = await import("../lib/historyQuery.ts");
+  const { getHistoryIndex, invalidateHistoryIndex } = await import("../lib/historyIndex.ts");
+  const put = async (name: string, requestId: string) => {
+    await writeFile(join(config.storage.generatedDir, name), "image");
+    await writeFile(join(config.storage.generatedDir, name + ".json"), JSON.stringify({ kind: "image", mediaType: "image", prompt: "Put Figure 1 on a sofa", requestId }));
+  };
+  await put("b1.png", "run-a.0");
+  await put("b2.png", "run-b.0");
+  invalidateHistoryIndex();
+  const answer = await send("POST", "prompts", { prompts: [{ id: "run-a", text: "Put @cat on a sofa" }, { id: 5 }, null] });
+  assert.deepEqual(await answer.json(), { changed: 1 });
+  const { rows } = await getHistoryIndex(config.storage.generatedDir);
+  const found = (q: string) => selectHistoryPage(rows, parseHistoryQuery({ q }, config.history), { favoriteSet: new Set(), folders: new Map() }).page.map((row) => row.filename);
+  assert.deepEqual(found("cat"), ["b1.png"]);
+  assert.deepEqual(found("SOFA cat"), ["b1.png"]);
+  assert.deepEqual(found("sofa").sort(), ["b1.png", "b2.png"]);
+});

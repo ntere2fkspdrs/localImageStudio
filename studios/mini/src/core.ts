@@ -29,6 +29,8 @@ export interface RunMeta extends Draft {
   each?: number;
   /** Images that were really made. */
   made?: number;
+  /** The server has the prompt with its tags by name. */
+  named?: boolean;
 }
 
 export interface Run {
