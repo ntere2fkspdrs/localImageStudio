@@ -58,7 +58,7 @@ function appMenu(actions, updateState) {
       { role: "hideOthers" },
       { role: "unhide" },
       { type: "separator" },
-      { label: "Quit ima2", accelerator: "Cmd+Q", click: () => actions.quit() },
+      { label: "Quit Image Studio", accelerator: "Cmd+Q", click: () => actions.quit() },
     ],
   };
 }
@@ -67,7 +67,7 @@ function serverMenu(actions, updateState) {
   return {
     label: "Server",
     submenu: [
-      { label: "Open ima2", accelerator: "CmdOrCtrl+O", click: () => actions.openApp() },
+      { label: "Open Image Studio", accelerator: "CmdOrCtrl+O", click: () => actions.openApp() },
       { label: "Open in Browser", click: () => actions.openInBrowser() },
       { label: "Open Generated Folder", click: () => actions.openGenerated() },
       { type: "separator" },
@@ -78,7 +78,7 @@ function serverMenu(actions, updateState) {
         { type: "separator" },
         { label: "Settings…", accelerator: "Ctrl+,", click: () => actions.openSettings() },
         { type: "separator" },
-        { label: "Quit ima2", accelerator: "Ctrl+Q", click: () => actions.quit() },
+        { label: "Quit Image Studio", accelerator: "Ctrl+Q", click: () => actions.quit() },
       ]),
     ],
   };

@@ -59,25 +59,20 @@ describe("multiplatform desktop release contract", () => {
     assert.equal(readMacExpectations(root).expectedVersion, json("package.json").version);
   });
 
-  it("points the updater at draft GitHub releases under the desktop tag prefix", () => {
+  it("ships our own app identity and no updater", () => {
     const config = read("desktop/electron-builder.yml");
 
-    assert.deepEqual(config.publish, {
-      provider: "github",
-      owner: "lidge-ai",
-      repo: "ima2-gen",
-      releaseType: "draft",
-      tagNamePrefix: "desktop-v",
-    });
-    assert.equal(config.electronUpdaterCompatibility, ">=2.16");
+    assert.equal(config.appId, "local.imagestudio.app");
+    assert.equal(config.productName, "Image Studio");
+    // The original project's releases must never be able to replace this app.
+    assert.equal(config.publish, null);
+    assert.equal(json("package.json").dependencies["electron-updater"], undefined);
+    assert.equal(json("desktop/package.json").dependencies?.["electron-updater"], undefined);
+    assert.ok(config.files.includes("studios/mini/dist/**"), "the packaged app must contain our studio");
   });
 
-  it("keeps the updater in the packaged app and never lets the builder publish", () => {
-    // directories.app points at the repository root, so the root manifest is the
-    // packaged app: it owns both the runtime dependency and the shipped version.
+  it("never lets the builder publish", () => {
     assert.equal(read("desktop/electron-builder.yml").directories.app, "..");
-    assert.equal(json("package.json").dependencies["electron-updater"], "6.8.11");
-    assert.equal(json("desktop/package.json").dependencies?.["electron-updater"], undefined);
     for (const script of ["dist", "dist:mac", "dist:win", "dist:linux"]) {
       assert.match(json("desktop/package.json").scripts[script], /--publish never/);
     }

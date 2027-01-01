@@ -40,7 +40,7 @@ export class TrayPopup {
       fullscreenable: false,
       skipTaskbar: true,
       alwaysOnTop: true,
-      title: "ima2",
+      title: "Image Studio",
       backgroundColor: this.acrylic ? "#00000000" : "#141518",
       ...(this.acrylic ? { backgroundMaterial: "acrylic" } : {}),
       webPreferences: {

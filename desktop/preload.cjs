@@ -15,7 +15,7 @@ const updateBridge = {
 
 // The full bridge is only for the bundled desktop pages (loading/settings).
 // The served ima2 UI (http://127.0.0.1:<port>) runs in the same window and gets
-// an update bridge plus platform and the settings-window action. Settings,
+// an update bridge plus platform, the settings-window action and the folder picker. Settings,
 // server controls and disk actions remain exclusive to bundled file: pages.
 if (window.location.protocol === "file:") {
   contextBridge.exposeInMainWorld("ima2Desktop", {
@@ -54,5 +54,7 @@ if (window.location.protocol === "file:") {
     platform: process.platform,
     ...updateBridge,
     openSettings: () => ipcRenderer.invoke("desktop:open-settings"),
+    pickImages: () => ipcRenderer.invoke("desktop:pick-images"),
+    chooseFolder: () => ipcRenderer.invoke("desktop:choose-folder"),
   });
 }

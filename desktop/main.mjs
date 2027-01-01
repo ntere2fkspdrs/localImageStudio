@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { pickImages, readBox, routeThroughBox } from "./lib/box.mjs";
 import { createSettingsStore } from "./lib/settings.mjs";
 import { resolveIconPaths } from "./lib/icons.mjs";
 import { ServerSupervisor } from "./lib/server.mjs";
@@ -29,8 +30,8 @@ const buildDir = join(desktopDir, "build");
 const UPDATE_CHECK_MS = 6 * 60 * 60 * 1000;
 let updateCheckTimer = null;
 
-app.setName("ima2");
-if (process.platform === "win32") app.setAppUserModelId("com.lidge.ima2");
+app.setName("Image Studio");
+if (process.platform === "win32") app.setAppUserModelId("local.imagestudio.app");
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -80,7 +81,7 @@ async function boot() {
   if (settings0.openAtLogin) applyLoginItem(loginItem, settingsStore.get());
   applyDockVisibility(settingsStore.get(), windows);
   if (!existsSync(join(rootDir, "server.js"))) {
-    dialog.showErrorBox("ima2 server build missing", `server.js not found in ${rootDir}.\nRun: npm run build:server && npm run ui:build`);
+    dialog.showErrorBox("Image Studio server build missing", `server.js not found in ${rootDir}.\nRun: npm run build:server && npm run ui:build`);
   }
   if (!startHiddenAtLogin) windows.showMain();
   await supervisor.start(settingsStore.get());
@@ -123,7 +124,10 @@ function hiddenTrayNotifier(tray) {
 
 function createActions({ settingsStore, supervisor, windows, popup, updater }) {
   const configDir = () => settingsStore.get().configDir || process.env.IMA2_CONFIG_DIR || join(homedir(), ".ima2");
+  const box = readBox();
+  routeThroughBox(box, { shell, clipboard, dialog, generatedDir: () => join(configDir(), "generated") });
   return {
+    pickImages: () => pickImages(box),
     openApp: () => { if (isMac) app.dock?.show(); windows.showMain(); },
     openInBrowser: () => { if (supervisor.url) void shell.openExternal(supervisor.url); },
     openGenerated: () => shell.openPath(join(configDir(), "generated")),
@@ -186,7 +190,7 @@ function stopBackgroundChecks() {
 
 function showUpdatedNotification(version, actions) {
   if (!Notification.isSupported()) return;
-  const notification = new Notification({ title: `ima2 updated to v${version}`, body: "See what's new" });
+  const notification = new Notification({ title: `Image Studio updated to v${version}`, body: "See what's new" });
   notification.on("click", () => actions.openReleaseNotes(version));
   notification.show();
 }

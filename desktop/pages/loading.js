@@ -75,7 +75,7 @@ async function init() {
     api.getInfo().catch(() => null),
   ]);
   port = settings?.port ?? null;
-  if (info?.appVersion) $("foot").textContent = `ima2 ${info.appVersion} · Runs on this computer`;
+  if (info?.appVersion) $("foot").textContent = `Image Studio ${info.appVersion} · Runs on this computer`;
   render(await api.getStatus());
 }
 

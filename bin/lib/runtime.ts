@@ -48,6 +48,9 @@ export interface ResolveOptions {
   isAlive?: (pid: number) => boolean;
 }
 
+/** The sandboxed Mac app (mac/image-studio.sh) may only use its own port, and a refusal by the sandbox would read as "unknown". */
+const DEFAULT_SPAN = process.env.IMAGE_STUDIO_ASKS ? 0 : 20;
+
 type Probe =
   | { kind: "ima2"; health: Record<string, unknown> }
   | { kind: "refused" }
@@ -118,7 +121,7 @@ export async function resolveRuntime(opts: ResolveOptions): Promise<ResolveResul
   const entryPid = Number(entry?.pid) || 0;
   const entryAlive = entryPid > 0 && isAlive(entryPid);
   const base = { entry, advertiseStale: unreadable || (entry !== null && !entryAlive) };
-  const bases = candidates(entry, opts.port, opts.span ?? 20);
+  const bases = candidates(entry, opts.port, opts.span ?? DEFAULT_SPAN);
   // Probes run in parallel: on Windows a refused loopback connect can take a second or two.
   const probes = await Promise.all(bases.map((b) => probeHealth(b, fetchFn, timeoutMs)));
   const found = probes.findIndex((p) => p.kind === "ima2");

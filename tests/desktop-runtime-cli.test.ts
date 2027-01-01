@@ -60,6 +60,7 @@ describe("runBundledCli", () => {
     const b = desktopRuntimeEnv({ port: 1 }, { forServer: true, base: {} }) as Record<string, string>;
     assert.equal(a.IMA2_DESKTOP, "1");
     assert.equal(a.IMA2_STRICT_PORT, "1");
+    assert.equal(a.IMA2_DEFAULT_UI, "mini");
     assert.match(a.IMA2_BOOT_ID, /^[0-9a-f-]{36}$/);
     assert.notEqual(a.IMA2_BOOT_ID, b.IMA2_BOOT_ID);
   });

@@ -1,8 +1,8 @@
 # Two-package layout: this directory is the dev package (Electron toolchain),
 # the repository root is the app package (server + production node_modules).
 # Build:  npm run prepare:app && npm run dist   (from desktop/)
-appId: com.lidge.ima2
-productName: ima2
+appId: local.imagestudio.app
+productName: Image Studio
 copyright: Copyright © 2026 lidge-jun
 artifactName: ${productName}-${version}-${os}-${arch}.${ext}
 
@@ -34,6 +34,8 @@ files:
   - routes/**/*.js
   - ui/dist/**
   - studios/kit/assets/vendors/**
+  - studios/mini/dist/**
+  - studios/mini/brand/**
   - skills/**
   - assets/card-news/templates/**
   - assets/mcp-snapshots/**
@@ -75,15 +77,9 @@ beforeBuild: build/ensure-icons.mjs
 # is absent from the packaged app, then runs sign-extra-binaries.mjs.
 afterPack: build/after-pack.mjs
 
-# The updater reads this metadata from the packaged app. Draft creation keeps a
-# release invisible to installed updaters until a release operator publishes it.
-electronUpdaterCompatibility: ">=2.16"
-publish:
-  provider: github
-  owner: lidge-ai
-  repo: ima2-gen
-  releaseType: draft
-  tagNamePrefix: desktop-v
+# No updater: this app is built from its own repository by mac/image-studio.sh, and must never
+# replace itself with a release of the original project.
+publish: null
 
 mac:
   category: public.app-category.graphics-design
@@ -110,7 +106,7 @@ mac:
   notarize: false
   extendInfo:
     LSUIElement: false
-    NSCameraUsageDescription: ima2 does not use the camera.
+    NSCameraUsageDescription: Image Studio does not use the camera.
 
 dmg:
   contents:
@@ -139,7 +135,7 @@ nsis:
   oneClick: false
   perMachine: false
   allowToChangeInstallationDirectory: true
-  shortcutName: ima2
+  shortcutName: Image Studio
   deleteAppDataOnUninstall: false
 
 linux:

@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'" />
-  <title>ima2 Settings</title>
+  <title>Image Studio Settings</title>
   <link rel="stylesheet" href="desktop.css" />
 </head>
 <body>
   <div class="drag"></div>
   <main>
-    <h1>ima2 Desktop</h1>
+    <h1>Image Studio</h1>
     <p class="sub">Menubar shell for the local ima2 server</p>
 
     <section>
@@ -37,7 +37,7 @@
 
     <section>
       <div class="row">
-        <label>Open at login<small>Start ima2 when you sign in</small></label>
+        <label>Open at login<small>Start Image Studio when you sign in</small></label>
         <label class="switch"><input id="openAtLogin" type="checkbox" /><span></span></label>
       </div>
       <div class="row">
@@ -49,12 +49,12 @@
         <label class="switch"><input id="menubarOnly" type="checkbox" /><span></span></label>
       </div>
       <div class="row">
-        <label>Keep server running when window closes<small>Off: closing the window quits ima2</small></label>
+        <label>Keep server running when window closes<small>Off: closing the window quits Image Studio</small></label>
         <label class="switch"><input id="keepRunningOnClose" type="checkbox" /><span></span></label>
       </div>
     </section>
 
-    <section>
+    <section hidden>
       <div class="row">
         <label>Auto-update<small>Download new versions in the background and show a dot in the menu bar when ready</small></label>
         <label class="switch"><input id="autoUpdate" type="checkbox" /><span></span></label>

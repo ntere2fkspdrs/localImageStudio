@@ -50,6 +50,7 @@ import { registerMediaActionRoutes } from "./mediaActions.js";
 import { registerMediaVoiceRoutes } from "./mediaVoices.js";
 import { registerMediaProviderRoutes } from "./mediaProviders.js";
 import { registerStudioRoutes } from "./studios.js";
+import { registerMiniStudioRoutes } from "./miniStudio.js";
 import { registerShowcaseRoutes } from "./showcase.js";
 import { registerGenerationRequestLogRoutes } from "./generationRequestLog.js";
 import { type RouteRuntimeContext, requireRuntimeContext } from "../lib/runtimeContext.js";
@@ -107,6 +108,7 @@ export function configureRoutes(app: Express, ctxRaw: RouteRuntimeContext) {
   registerMediaVoiceRoutes(app, ctx);
   registerMediaProviderRoutes(app, ctx);
   registerStudioRoutes(app, ctx);
+  registerMiniStudioRoutes(app, ctx);
   registerShowcaseRoutes(app, ctx);
   registerGenerationRequestLogRoutes(app, ctx);
 }

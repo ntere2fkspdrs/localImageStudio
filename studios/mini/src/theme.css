@@ -1,0 +1,61 @@
+/* Tailwind, shadcn/ui's neutral theme, and our own layout. Colours are only ever set here. */
+@layer theme, base, components, utilities;
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "./style.css" layer(components);
+
+/* Dark follows the Mac unless Settings says otherwise (data-theme on <html>). */
+@custom-variant dark {
+  &:where([data-theme="dark"], [data-theme="dark"] *) { @slot; }
+  @media (prefers-color-scheme: dark) { &:where([data-theme="system"], [data-theme="system"] *) { @slot; } }
+}
+
+/* The states Base UI puts on its parts, from shadcn/ui's tailwind.css. */
+@custom-variant data-open { &:where([data-open]:not([data-open="false"])) { @slot; } }
+@custom-variant data-closed { &:where([data-closed]:not([data-closed="false"])) { @slot; } }
+@custom-variant data-checked { &:where([data-checked]:not([data-checked="false"])) { @slot; } }
+@custom-variant data-unchecked { &:where([data-unchecked]:not([data-unchecked="false"])) { @slot; } }
+@custom-variant data-disabled { &:where([data-disabled]:not([data-disabled="false"])) { @slot; } }
+
+:root {
+  color-scheme: light;
+  --radius: 0.625rem;
+  --background: oklch(1 0 0); --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0); --popover: oklch(1 0 0); --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.205 0 0); --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.965 0 0); --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.965 0 0); --muted-foreground: oklch(0.52 0 0);
+  --accent: oklch(0.965 0 0); --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.55 0.22 27); --border: oklch(0.915 0 0); --input: oklch(0.9 0 0); --ring: oklch(0.708 0 0);
+  --lift: 0 16px 48px -12px rgb(0 0 0 / .22), 0 4px 12px -4px rgb(0 0 0 / .08);
+}
+:root { @variant dark {
+  color-scheme: dark;
+  --background: oklch(0.13 0 0); --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0); --popover: oklch(0.225 0 0); --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.95 0 0); --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.285 0 0); --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.255 0 0); --muted-foreground: oklch(0.715 0 0);
+  --accent: oklch(0.3 0 0); --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216); --border: oklch(1 0 0 / 11%); --input: oklch(1 0 0 / 16%); --ring: oklch(0.556 0 0);
+  --lift: 0 20px 56px -12px rgb(0 0 0 / .8), 0 4px 12px -4px rgb(0 0 0 / .5);
+} }
+
+@theme inline {
+  --font-sans: "Inter Variable", system-ui, sans-serif;
+  --color-background: var(--background); --color-foreground: var(--foreground); --color-card: var(--card);
+  --color-popover: var(--popover); --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary); --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary); --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted); --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent); --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive); --color-border: var(--border); --color-input: var(--input); --color-ring: var(--ring);
+  --radius-sm: calc(var(--radius) * 0.6); --radius-md: calc(var(--radius) * 0.8); --radius-lg: var(--radius); --radius-xl: calc(var(--radius) * 1.4);
+}
+
+@layer base {
+  * { border-color: var(--border); }
+  html { font-family: var(--font-sans); }
+  body { background: var(--background); color: var(--foreground); font-size: 14px; line-height: 1.45; -webkit-font-smoothing: antialiased; }
+  button:not(:disabled), [role="button"]:not([aria-disabled="true"]) { cursor: pointer; }
+}

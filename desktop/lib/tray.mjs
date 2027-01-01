@@ -38,7 +38,7 @@ export class TrayController {
   create() {
     if (this.tray) return this.tray;
     this.tray = new Tray(loadTrayIcon(updatePending(this.updateState) ? this.updateIconPath : this.iconPath, this.platform));
-    this.tray.setToolTip("ima2");
+    this.tray.setToolTip("Image Studio");
     if (this.platform === "win32") {
       this.tray.on("click", () => this.actions.toggleTrayPopup?.(this.bounds()));
       this.tray.on("double-click", () => {
@@ -110,7 +110,7 @@ export class TrayController {
       { label: "Show Status", click: () => this.actions.showTrayPopup?.(this.bounds()) },
       // Always reachable: the window doubles as the recovery surface (loading page
       // shows Start/Restart and Open Server Log when the server is not running).
-      { label: "Open ima2", click: () => this.actions.openApp() },
+      { label: "Open Image Studio", click: () => this.actions.openApp() },
       { label: "Open in Browser", click: () => this.actions.openInBrowser(), enabled: running },
       { label: "Open Generated Folder", click: () => this.actions.openGenerated() },
       { type: "separator" },
@@ -122,14 +122,14 @@ export class TrayController {
       ...this.updateMenuItems(),
       { label: "Settings…", click: () => this.actions.openSettings() },
       { type: "separator" },
-      { label: "Quit ima2", click: () => this.actions.quit() },
+      { label: "Quit Image Studio", click: () => this.actions.quit() },
     ];
   }
 
   render() {
     if (!this.tray) return;
     this.tray.setContextMenu(Menu.buildFromTemplate(this.menuTemplate()));
-    this.tray.setToolTip(`ima2 — ${this.statusLine()}${tooltipSuffix(this.updateState)}`.slice(0, 127));
+    this.tray.setToolTip(`Image Studio — ${this.statusLine()}${tooltipSuffix(this.updateState)}`.slice(0, 127));
   }
 
   /** One-time Windows balloon explaining that closing the window keeps ima2 in the tray. */
@@ -137,7 +137,7 @@ export class TrayController {
     if (!this.tray || this.platform !== "win32") return;
     this.tray.displayBalloon({
       iconType: "info",
-      title: "ima2 is still running",
+      title: "Image Studio is still running",
       content: "The local server keeps running in the notification area. Right-click the tray icon to quit.",
     });
   }
