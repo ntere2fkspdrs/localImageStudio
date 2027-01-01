@@ -77,7 +77,7 @@ api=http://127.0.0.1:3333/api
 check "turns on the save folder" bash -c "curl -sf -X PUT -H 'content-type: application/json' -d '{\"saveDir\":\"$HOME/Pictures/Image Studio\"}' $api/mini/settings | grep -q Pictures"
 check "refuses any other folder" bash -c "curl -s -X PUT -H 'content-type: application/json' -d '{\"saveDir\":\"$HOME/Documents\"}' $api/mini/settings | grep -q 'can only save to'"
 node -e 'require("fs").writeFileSync(process.argv[1], Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEklEQVQImWPY6mG11cOKAUIBACP+BN2wdi/7AAAAAElFTkSuQmCC","base64"))' "$RUNNER_TEMP/two.png"
-check "accepts a reference image" bash -c "curl -sf -X POST -H 'content-type: image/png' --data-binary @'$RUNNER_TEMP/two.png' $api/media/inputs | grep -q inputId"
+check "accepts a reference image" bash -c "curl -sf -X POST -H 'content-type: image/png' --data-binary @'$RUNNER_TEMP/two.png' $api/media/inputs | grep -q input:"
 check "makes a gig (database)" bash -c "curl -sf -X POST -H 'content-type: application/json' -d '{\"name\":\"Test\"}' $api/assets/folders | grep -q Test"
 echo 'fetch("https://registry.npmjs.org/").then((r) => console.log("node https", r.status), (e) => console.log("node https failed", e.cause || e)); const sharp = require(process.argv[2] + "/Contents/Resources/app/node_modules/sharp"); sharp({ create: { width: 2, height: 2, channels: 3, background: "red" } }).png().toBuffer().then((b) => console.log("sharp", b.length > 50));' > "$HOME/.ima2/probe.cjs"
 OUT="$(limit 60 "$base/image-studio.sh" boxed /usr/bin/env ELECTRON_RUN_AS_NODE=1 "$app/Contents/MacOS/Image Studio" "$HOME/.ima2/probe.cjs" "$app" 2>&1)"; echo "$OUT"
