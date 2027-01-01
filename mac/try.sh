@@ -26,9 +26,6 @@ make() { # name -> app with its own copy of the program
 }
 finish() { codesign --force --deep --sign - "$W/$1.app" 2>&1 | tail -1; codesign --force --sign - "$W/$1.app/Contents/MacOS/"* 2>/dev/null; codesign --force --sign - "$W/$1.app" 2>/dev/null; open "$W/$1.app"; echo "=== $1 open: $?"; sleep 12; cat "$W/out/$1" 2>/dev/null || echo "nothing"; tail -5 "$W/out/$1.err" 2>/dev/null; pgrep -fl "$W/$1.app" | head -3; pkill -f "$W/$1.app"; }
 stub() { printf '#!/bin/bash\ncd "%s"\n%s\nexec /usr/bin/sandbox-exec -f "%s/box.sb" -D HOME="$HOME" -D W="%s" "%s/%s.app/Contents/MacOS/Electron" --no-sandbox --use-mock-keychain 2> "%s/out/%s.err"\n' "$W" "$2" "$W" "$W" "$W" "$1" "$W" "$1" > "$W/$1.app/Contents/MacOS/stub"; chmod 755 "$W/$1.app/Contents/MacOS/stub"; plutil -replace CFBundleExecutable -string stub "$W/$1.app/Contents/Info.plist"; }
-make A; finish A
-make B; stub B ""; finish B
-make C; stub C "export CFProcessPath='$W/C.app/Contents/MacOS/stub'"; finish C
 # D: our own small program, named like the original, that locks itself in and then starts Electron's library.
 make D
 cat > shim.c <<'C'
@@ -55,6 +52,6 @@ int main(int argc, char **argv) {
   return run(argc, argv);
 }
 C
-cc -O1 -DRULES="\"$W/box.sb\"" -DWDIR="\"$W\"" -o "$W/D.app/Contents/MacOS/Electron" shim.c && finish D
-echo "--- D by hand"; (perl -e 'alarm 10; exec @ARGV' "$W/D.app/Contents/MacOS/Electron" 2>&1 | tail -8); cat "$W/out/D" 2>/dev/null
+cc -O1 -Wl,-rpath,@executable_path/../Frameworks -DRULES="\"$W/box.sb\"" -DWDIR="\"$W\"" -o "$W/D.app/Contents/MacOS/Electron" shim.c && finish D
+ls -t ~/Library/Logs/DiagnosticReports | head -3; echo "--- D by hand"; (perl -e 'alarm 10; exec @ARGV' "$W/D.app/Contents/MacOS/Electron" 2>&1 | tail -8); cat "$W/out/D" 2>/dev/null
 nm -gU "$E/Contents/Frameworks/Electron Framework.framework/Electron Framework" | grep -i " _Electron" | head
