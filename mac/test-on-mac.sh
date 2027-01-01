@@ -69,7 +69,7 @@ tail -15 "$HOME/Library/Logs/Image Studio/server.log"
 if [ -z "$main" ]; then
   echo "--- opening it by hand"; open "$app"; echo "open: $?"; sleep 3; pgrep -fl "image-studio.sh|Image Studio.app" | cut -c1-200
   echo "--- running it here"; limit 20 "$base/image-studio.sh" boxed 2>&1 | head -60
-  echo "--- refused"; limit 60 log show --last 2m --style compact --predicate 'sender == "Sandbox" OR process == "sandboxd" OR process == "launchservicesd"' | grep -iE "deny|image" | sed -E 's/\([0-9]+\)//g' | cut -c30-260 | sort | uniq -c | sort -rn | head -40
+  echo "--- refused"; limit 60 log show --last 2m --style compact --predicate 'sender == "Sandbox" OR process == "sandboxd" OR process == "launchservicesd"' | grep -E "Sandbox: Image Studio" | sed -E 's/\([0-9]+\)//g' | cut -c30-260 | sort | uniq -c | sort -rn | head -40
   ls -t "$HOME/Library/Logs/DiagnosticReports" | head
   f="$(ls -t "$HOME/Library/Logs/DiagnosticReports"/*mage* 2>/dev/null | head -1)"; [ -n "$f" ] && head -c 3000 "$f"
 fi

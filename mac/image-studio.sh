@@ -91,7 +91,8 @@ app_rules() {
 (allow file-read-metadata
   (literal "/Users") (literal (param "HOME")) (literal (param "LIBRARY")) (literal (param "APP_SUPPORT")) (literal (param "BASE"))
   (literal (string-append (param "BASE") "/current"))
-  (literal (param "PICTURES")) (literal (param "LOGS_PARENT")))
+  (literal (param "PICTURES")) (literal (param "LOGS_PARENT"))
+  (regex #"^/private/var/folders(/[^/]+(/[^/]+(/[TC])?)?)?$"))
 (allow file-read* file-write*
   (subpath (param "DATA")) (subpath (param "SUPPORT")) (subpath (param "LOGS")) (subpath (param "SAVE"))
   (subpath (param "TMP")) (subpath (param "CACHE")))
@@ -113,7 +114,7 @@ app_rules() {
 
 ; Other apps' settings. Its own and the system-wide ones, such as dark mode, stay readable.
 (deny user-preference-read)
-(allow user-preference-read (preference-domain "kCFPreferencesAnyApplication" "kcfpreferencesanyapplication" "com.apple.universalaccess" "com.apple.hitoolbox" "local.imagestudio.app"))
+(allow user-preference-read (preference-domain "kCFPreferencesAnyApplication" "kcfpreferencesanyapplication" "com.apple.universalaccess" "com.apple.accessibility" "com.apple.coregraphics" "com.apple.hitoolbox" "local.imagestudio.app"))
 (deny user-preference-write)
 (allow user-preference-write (preference-domain "local.imagestudio.app"))
 
