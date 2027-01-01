@@ -20,12 +20,15 @@ cat > box.sb <<'S'
 (deny user-preference-read)
 (allow user-preference-read (preference-domain "kCFPreferencesAnyApplication" "kcfpreferencesanyapplication" "local.try"))
 S
+d="$W"; while [ "$d" != / ]; do d="$(dirname "$d")"; echo "(allow file-read-metadata (literal \"$d\"))" >> box.sb; done; tail -7 box.sb
 make() { # name -> app with its own copy of the program
   cp -R "$E" "$W/$1.app"; mkdir "$W/$1.app/Contents/Resources/app"; cp main.cjs "$W/$1.app/Contents/Resources/app/"; echo '{"name":"try","main":"main.cjs"}' > "$W/$1.app/Contents/Resources/app/package.json"; echo "$W/out/$1" > "$W/$1.app/Contents/Resources/app/variant"
   rm -f "$W/$1.app/Contents/Resources/default_app.asar"
 }
-finish() { codesign --force --deep --sign - "$W/$1.app" 2>&1 | tail -1; codesign --force --sign - "$W/$1.app/Contents/MacOS/"* 2>/dev/null; codesign --force --sign - "$W/$1.app" 2>/dev/null; open "$W/$1.app"; echo "=== $1 open: $?"; sleep 12; cat "$W/out/$1" 2>/dev/null || echo "nothing"; tail -5 "$W/out/$1.err" 2>/dev/null; pgrep -fl "$W/$1.app" | head -3; pkill -f "$W/$1.app"; }
+finish() { codesign --force --deep --sign - "$W/$1.app" 2>&1 | tail -1; codesign --force --sign - "$W/$1.app/Contents/MacOS/"* 2>/dev/null; codesign --force --sign - "$W/$1.app" 2>/dev/null; open "$W/$1.app"; echo "=== $1 open: $?"; sleep 12; cat "$W/out/$1" 2>/dev/null || echo "nothing"; tail -5 "$W/out/$1.err" 2>/dev/null; lsappinfo list 2>/dev/null | grep -A3 -i "try\|electron" | head -8; pgrep -fl "$W/$1.app" | head -3; pkill -f "$W/$1.app"; }
 stub() { printf '#!/bin/bash\ncd "%s"\n%s\nexec /usr/bin/sandbox-exec -f "%s/box.sb" -D HOME="$HOME" -D W="%s" "%s/%s.app/Contents/MacOS/Electron" --no-sandbox --use-mock-keychain 2> "%s/out/%s.err"\n' "$W" "$2" "$W" "$W" "$W" "$1" "$W" "$1" > "$W/$1.app/Contents/MacOS/stub"; chmod 755 "$W/$1.app/Contents/MacOS/stub"; plutil -replace CFBundleExecutable -string stub "$W/$1.app/Contents/Info.plist"; }
+make B; stub B ""; finish B
+make C; stub C "export CFProcessPath='$W/C.app/Contents/MacOS/stub'"; finish C
 # D: our own small program, named like the original, that locks itself in and then starts Electron's library.
 make D
 cat > shim.c <<'C'
