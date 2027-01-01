@@ -27,34 +27,19 @@ make() { # name -> app with its own copy of the program
 }
 finish() { codesign --force --deep --sign - "$W/$1.app" 2>&1 | tail -1; codesign --force --sign - "$W/$1.app/Contents/MacOS/"* 2>/dev/null; codesign --force --sign - "$W/$1.app" 2>/dev/null; open "$W/$1.app"; echo "=== $1 open: $?"; sleep 12; cat "$W/out/$1" 2>/dev/null || echo "nothing"; tail -5 "$W/out/$1.err" 2>/dev/null; lsappinfo list 2>/dev/null | grep -A3 -i "try\|electron" | head -8; pgrep -fl "$W/$1.app" | head -3; pkill -f "$W/$1.app"; }
 stub() { printf '#!/bin/bash\ncd "%s"\n%s\nexec /usr/bin/sandbox-exec -f "%s/box.sb" -D HOME="$HOME" -D W="%s" "%s/%s.app/Contents/MacOS/Electron" --no-sandbox --use-mock-keychain 2> "%s/out/%s.err"\n' "$W" "$2" "$W" "$W" "$W" "$1" "$W" "$1" > "$W/$1.app/Contents/MacOS/stub"; chmod 755 "$W/$1.app/Contents/MacOS/stub"; plutil -replace CFBundleExecutable -string stub "$W/$1.app/Contents/Info.plist"; }
-make B; stub B ""; finish B
-make C; stub C "export CFProcessPath='$W/C.app/Contents/MacOS/stub'"; finish C
-# D: our own small program, named like the original, that locks itself in and then starts Electron's library.
-make D
-cat > shim.c <<'C'
-#include <dlfcn.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <unistd.h>
-#include <mach-o/dyld.h>
-int sandbox_init_with_parameters(const char *profile, unsigned long long flags, const char *const parameters[], char **error);
-int sandbox_check(int, const char *, int, ...);
-int main(int argc, char **argv) {
-  char path[4096], lib[4200]; unsigned n = sizeof path; _NSGetExecutablePath(path, &n);
-  if (!sandbox_check(getpid(), NULL, 0)) {
-    static char rules[65536]; FILE *f = fopen(RULES, "r"); rules[fread(rules, 1, sizeof rules - 1, f)] = 0; fclose(f);
-    const char *params[] = {"HOME", getenv("HOME"), "W", WDIR, NULL}; char *error = NULL;
-    if (sandbox_init_with_parameters(rules, 0, params, &error)) { fprintf(stderr, "no sandbox: %s\n", error ? error : "?"); return 1; }
-    static char *args[] = {NULL, "--no-sandbox", "--use-mock-keychain", NULL}; args[0] = argv[0]; argv = args; argc = 3;
-  }
-  *strrchr(path, '/') = 0; snprintf(lib, sizeof lib, "%s/../Frameworks/Electron Framework.framework/Electron Framework", path);
-  void *h = dlopen(lib, RTLD_NOW); if (!h) { fprintf(stderr, "%s\n", dlerror()); return 1; }
-  int (*run)(int, char **) = dlsym(h, getenv("ELECTRON_RUN_AS_NODE") ? "ElectronInitializeICUandStartNode" : "ElectronMain");
-  if (!run) { fprintf(stderr, "no entry\n"); return 1; }
-  return run(argc, argv);
-}
-C
-cc -O1 -Wl,-rpath,@executable_path/../Frameworks -DRULES="\"$W/box.sb\"" -DWDIR="\"$W\"" -o "$W/D.app/Contents/MacOS/Electron" shim.c && finish D
-ls -t ~/Library/Logs/DiagnosticReports | head -3; echo "--- D by hand"; (perl -e 'alarm 10; exec @ARGV' "$W/D.app/Contents/MacOS/Electron" 2>&1 | tail -8); cat "$W/out/D" 2>/dev/null
-nm -gU "$E/Contents/Frameworks/Electron Framework.framework/Electron Framework" | grep -i " _Electron" | head
+
+crash() { f="$(ls -t "$HOME"/Library/Logs/DiagnosticReports/*.ips 2>/dev/null | head -1)"; [ -n "$f" ] && python3 - "$f" <<'P'
+import json,sys
+t=open(sys.argv[1]).read().split("\n",1)[1]; d=json.loads(t); print("crash:",d.get("procName"),d.get("exception",{}).get("type"),d.get("termination",{}).get("indicator"),json.dumps(d.get("asi",{}))[:500])
+im=d["usedImages"]
+for fr in d["threads"][d["faultingThread"]]["frames"][:14]: print("   ",im[fr["imageIndex"]].get("name"),fr.get("symbol"))
+P
+rm -f "$HOME"/Library/Logs/DiagnosticReports/*.ips; }
+sed 's/^(deny user-preference-read)//' box.sb > noprefs.sb
+grep -v 'deny file-read' box.sb > files.sb
+(cat box.sb; echo '(allow user-preference-read)'; echo '(allow file-read* (literal (string-append (param "HOME") "/.CFUserTextEncoding")) (subpath (string-append (param "HOME") "/Library/Keyboard Layouts")) (subpath (string-append (param "HOME") "/Library/Input Methods")) (subpath (string-append (param "HOME") "/Library/Fonts")))') > both.sb
+for v in box noprefs files both; do
+  rm -f "$HOME"/Library/Logs/DiagnosticReports/*.ips
+  make "$v"; stub "$v" ""; sed -i '' "s#/box.sb#/$v.sb#" "$W/$v.app/Contents/MacOS/stub"; finish "$v"; crash
+  log show --last 30s --style compact --predicate 'sender == "Sandbox"' | grep -E "Electron" | grep -oE "Sandbox: Electron.*" | sed -E 's/\([0-9]+\)//g' | sort | uniq -c | sort -rn | head -14
+done
