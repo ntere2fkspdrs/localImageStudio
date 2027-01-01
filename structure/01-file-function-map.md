@@ -326,7 +326,7 @@ scope/revision/identity reconciliation shared by polling and reload actions.
 | `lib/videoExtendI2vOperation.ts` | 105 | Actual whole last-frame background operation Promise, preserving phase/persistence/terminal order |
 | `lib/grokVideoPlannerPrompt.ts` | 225 | Grok video planner prompt construction |
 | `lib/historyIndex.ts` | 57 | Generated-history index construction and lookup |
-| `lib/historyQuery.ts` | 140 | GET /api/history query parsing, filters, period, order, page cut, matched count, model facets and folder lookup |
+| `lib/historyQuery.ts` | 142 | GET /api/history query parsing, filters, period, order, page cut, matched count, model facets and folder lookup |
 | `lib/imageThumb.ts` | 50 | Image thumbnail generation helpers |
 | `lib/maskedEditComposite.ts` | 98 | Masked-edit pixel lock: restores source pixels wherever the edit mask is opaque (`features.preserveOutsideMask`); RGBA blend, 4096² cap, one composite at a time |
 | `lib/multimodeHelpers.ts` | 48 | Shared multimode generation helpers |
