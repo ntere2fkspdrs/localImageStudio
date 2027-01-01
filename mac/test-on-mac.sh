@@ -116,7 +116,7 @@ check "nothing new: opens without building" limit 60 bash -c "'$base/image-studi
 echo "::endgroup::"
 
 echo "::group::What the sandbox refused"
-limit 120 log show --last 15m --style compact --predicate 'sender == "Sandbox" OR process == "sandboxd"' 2>/dev/null | grep -oE 'Sandbox: .*deny.*' | sed -E 's/\([0-9]+\)//g; s/pid=[0-9]+//' | sort | uniq -c | sort -rn | head -70
+limit 120 log show --last 15m --style compact --predicate 'sender == "Sandbox" OR process == "sandboxd"' 2>/dev/null | grep -oE 'Sandbox: (Image Studio|node|bash|curl|open|osascript|launchctl|security).*deny.*' | sed -E 's/\([0-9]+\)//g; s/pid=[0-9]+//' | sort | uniq -c | sort -rn | sed -n 1,70p
 echo "::endgroup::"
 
 echo "::group::The same attempts without a sandbox, to show that they are real"

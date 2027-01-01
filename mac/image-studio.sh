@@ -95,7 +95,8 @@ app_rules() {
   (regex #"^/private/var/folders(/[^/]+(/[^/]+(/[TC])?)?)?$"))
 (allow file-read* file-write*
   (subpath (param "DATA")) (subpath (param "SUPPORT")) (subpath (param "LOGS")) (subpath (param "SAVE"))
-  (subpath (param "TMP")) (subpath (param "CACHE")))
+  (subpath (param "TMP"))
+  (regex #"^/private/var/folders/[^/]+/[^/]+/(T|C)/\.?(local\.imagestudio\.app|org\.chromium\.Chromium|com\.github\.Electron|scoped_dir)[^/]*(/|$)"))
 (allow file-read* (subpath (param "APP")) (subpath (param "INBOX"))
   (literal (string-append (param "HOME") "/.CFUserTextEncoding")) (subpath (string-append (param "LIBRARY") "/Fonts"))
   (subpath (string-append (param "LIBRARY") "/Keyboard Layouts")) (subpath (string-append (param "LIBRARY") "/Input Methods")))
@@ -127,11 +128,14 @@ app_rules() {
 (deny network-outbound)
 (allow network-outbound
   (remote tcp "*:443") (remote tcp "localhost:3333") (remote tcp "localhost:41595")
-  (literal "/private/var/run/mDNSResponder") (subpath (param "TMP")))
+  (literal "/private/var/run/mDNSResponder") (subpath (param "TMP"))
+  (regex #"^/private/var/folders/[^/]+/[^/]+/(T|C)/\.?(local\.imagestudio\.app|org\.chromium\.Chromium|com\.github\.Electron|scoped_dir)[^/]*(/|$)"))
 (deny network-inbound)
-(allow network-inbound (local tcp "localhost:3333") (subpath (param "TMP")))
+(allow network-inbound (local tcp "localhost:3333") (subpath (param "TMP"))
+  (regex #"^/private/var/folders/[^/]+/[^/]+/(T|C)/\.?(local\.imagestudio\.app|org\.chromium\.Chromium|com\.github\.Electron|scoped_dir)[^/]*(/|$)"))
 (deny network-bind)
-(allow network-bind (local tcp "localhost:3333") (subpath (param "TMP")))
+(allow network-bind (local tcp "localhost:3333") (subpath (param "TMP"))
+  (regex #"^/private/var/folders/[^/]+/[^/]+/(T|C)/\.?(local\.imagestudio\.app|org\.chromium\.Chromium|com\.github\.Electron|scoped_dir)[^/]*(/|$)"))
 EOF
 }
 
@@ -438,12 +442,11 @@ EOF
 
 # With arguments it runs those in the app's sandbox instead, which is how mac/test-on-mac.sh tries to get out of it.
 cmd_boxed() {
-  local app="$CURRENT/$APP_NAME" temp cache
+  local app="$CURRENT/$APP_NAME" temp
   has_build || exit 1
   DATA="$HOME/.ima2"
   temp="$(getconf DARWIN_USER_TEMP_DIR)image-studio"
-  cache="$(getconf DARWIN_USER_CACHE_DIR)$BUNDLE_ID"
-  mkdir -p "$DATA" "$SAVE" "$temp" "$cache" "$HOME/Library/Application Support/Image Studio" "$HOME/Library/Logs/Image Studio" || exit 1
+  mkdir -p "$DATA" "$SAVE" "$temp" "$HOME/Library/Application Support/Image Studio" "$HOME/Library/Logs/Image Studio" || exit 1
   app_rules > "$BASE/app.sb" || exit 1
   if [ $# -eq 0 ]; then
     set -- "$app/Contents/MacOS/Image Studio" --no-sandbox --use-mock-keychain
@@ -461,7 +464,7 @@ cmd_boxed() {
     -D HOME="$(real "$HOME")" -D LIBRARY="$(real "$HOME/Library")" -D APP_SUPPORT="$(real "$HOME/Library/Application Support")" -D BASE="$(real "$BASE")" \
     -D PICTURES="$(real "$HOME/Pictures")" -D LOGS_PARENT="$(real "$HOME/Library/Logs")" -D DATA="$(real "$DATA")" \
     -D SUPPORT="$(real "$HOME/Library/Application Support/Image Studio")" -D LOGS="$(real "$HOME/Library/Logs/Image Studio")" -D SAVE="$(real "$SAVE")" \
-    -D TMP="$(real "$temp")" -D CACHE="$(real "$cache")" -D APP="$(real "$app")" -D INBOX="$(real "$BASE")/inbox" -D ASKS="$(real "$BASE")/asks" \
+    -D TMP="$(real "$temp")" -D APP="$(real "$app")" -D INBOX="$(real "$BASE")/inbox" -D ASKS="$(real "$BASE")/asks" \
     "$@"
 }
 
