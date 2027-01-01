@@ -22,6 +22,7 @@
       "vite/client"
     ],
     "paths": {
+      "@/*": ["./src/*"],
       "@ima2/studio-kit": [
         "../kit/src/index.ts"
       ]

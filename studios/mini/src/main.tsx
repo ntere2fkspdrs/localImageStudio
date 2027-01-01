@@ -1,7 +1,8 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "@fontsource-variable/inter";
-import "./style.css";
+import "./theme.css";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { App } from "./App.tsx";
 import { start } from "./store.ts";
 
@@ -10,4 +11,4 @@ const shell = (window as { ima2Desktop?: { platform?: string } }).ima2Desktop?.p
 if (shell) document.documentElement.dataset.shell = shell;
 
 start();
-createRoot(document.getElementById("root")!).render(<StrictMode><App /></StrictMode>);
+createRoot(document.getElementById("root")!).render(<StrictMode><TooltipProvider delay={400}><App /></TooltipProvider></StrictMode>);

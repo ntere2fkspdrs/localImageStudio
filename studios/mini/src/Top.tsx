@@ -1,10 +1,14 @@
 /** The top bar: gigs, search, going back to a date, this month's spend, settings. And what peeks out under it. */
 import { useEffect, useRef, useState } from "react";
 import { ArrowUp, CalendarDays, ChevronsUpDown, LayoutGrid, Loader2, Plus, Search, Settings as Gear, Star, X } from "lucide-react";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { set, useStudio } from "./core.ts";
 import { BILLING } from "./Feed.tsx";
 import { chooseFolder, localSettings, setSaveDir } from "./local.ts";
-import { Choice, Menu } from "./Menu.tsx";
+import { Choice, IconButton, Menu } from "./Menu.tsx";
 import { usd } from "./models.ts";
 import { useMaking } from "./Panel.tsx";
 import { monthSpend } from "./runs.ts";
@@ -22,12 +26,12 @@ export function TopBar() {
   return (
     <header className="top">
       <Gigs />
-      <label className="search"><Search size={16} /><input type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Search prompts and models" aria-label="Search" /></label>
+      <label className="search"><Search size={16} /><Input type="search" className="pl-8.5" value={text} onChange={(e) => setText(e.target.value)} placeholder="Search prompts and models" aria-label="Search" /></label>
       <div className="top-right">
         <Spend />
         <ViewMenu />
         <DateJump />
-        <button type="button" className="icon-button" aria-pressed={starredOnly} aria-label="Starred only" title="Starred only" onClick={() => setFilter({ starredOnly: !starredOnly })}><Star size={18} /></button>
+        <IconButton label="Starred only" pressed={starredOnly} className={starredOnly ? "bg-secondary" : ""} onClick={() => setFilter({ starredOnly: !starredOnly })}><Star /></IconButton>
         <SettingsMenu />
       </div>
     </header>
@@ -43,12 +47,12 @@ function Gigs() {
   return (
     <nav className="gigs" aria-label="Gigs">
       <div className="tabs" role="tablist" aria-label="Open gigs">{tab(null, "All images")}{shown.map((gig) => tab(gig.id, gig.name))}</div>
-      <Menu label="Gig" className="icon-button" trigger={<ChevronsUpDown size={16} />}>{(close) => (
+      <Menu label="Gig" trigger={<ChevronsUpDown />}>{(close) => (
         <>
           <Choice on={gigId === null} onPick={() => { openGig(null); close(); }}>All images</Choice>
           {gigs.map((gig) => <Choice key={gig.id} on={gig.id === gigId} onPick={() => { openGig(gig.id); close(); }}>{gig.name}</Choice>)}
           <form className="menu-form" onSubmit={(e) => { e.preventDefault(); if (name.trim()) { void createGig(name); setName(""); close(); } }}>
-            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="New gig" aria-label="New gig name" maxLength={60} /><button type="submit" aria-label="Create gig" className="icon-button"><Plus size={16} /></button>
+            <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="New gig" aria-label="New gig name" maxLength={60} /><Button type="submit" variant="secondary" size="icon" aria-label="Create gig"><Plus /></Button>
           </form>
         </>)}
       </Menu>
@@ -63,10 +67,10 @@ function DateJump() {
   const until = useStudio((s) => s.until);
   const choices: [string, string | null][] = [["Newest", null], ["A week ago", back((d) => d.setDate(d.getDate() - 7))], ["A month ago", back((d) => d.setDate(d.getDate() - 30))], ["Three months ago", back((d) => d.setDate(d.getDate() - 91))]];
   return (
-    <Menu label="Go to date" align="right" className={until ? "icon-button on" : "icon-button"} trigger={<CalendarDays size={18} />}>{(close) => (
+    <Menu label="Go to date" align="end" on={until !== null} trigger={<CalendarDays />}>{(close) => (
       <>
         {choices.map(([label, day]) => <Choice key={label} on={day === until} onPick={() => { setFilter({ until: day }); close(); }}>{label}</Choice>)}
-        <div className="menu-form"><input type="date" aria-label="Date" max={dateText(new Date())} defaultValue={until ?? ""} onChange={(e) => { if (e.target.value) setFilter({ until: e.target.value }); }} /></div>
+        <div className="menu-form"><Input type="date" aria-label="Date" max={dateText(new Date())} defaultValue={until ?? ""} onChange={(e) => { if (e.target.value) setFilter({ until: e.target.value }); }} /></div>
       </>)}
     </Menu>
   );
@@ -78,13 +82,13 @@ const SIZES = [[2, "Large"], [3, "Medium"], [4, "Small"], [6, "Tiny"]] as const;
 function ViewMenu() {
   const look = useStudio((s) => s.look);
   return (
-    <Menu label="View" align="right" className="icon-button" trigger={<LayoutGrid size={18} />}>{() => (
+    <Menu label="View" align="end" trigger={<LayoutGrid />}>{() => (
       <div role="group" aria-label="View options">
         <p className="menu-title">Show</p>
         {LAYOUTS.map(([layout, label]) => <Choice key={layout} on={look.layout === layout} onPick={() => editLook({ layout })}>{label}</Choice>)}
         <p className="menu-title">Image size</p>
         {SIZES.map(([columns, label]) => <Choice key={columns} on={look.columns === columns} onPick={() => editLook({ columns })}>{label}<small>{columns} across</small></Choice>)}
-        <label className="menu-check">Crop to squares<input type="checkbox" checked={look.square} onChange={(e) => editLook({ square: e.target.checked })} /></label>
+        <label className="menu-check">Crop to squares<Switch size="sm" checked={look.square} onCheckedChange={(square) => editLook({ square })} /></label>
       </div>)}
     </Menu>
   );
@@ -96,18 +100,24 @@ function Spend() {
   return <a className="spend" href={BILLING} target="_blank" rel="noreferrer" title={"Seedream runs made here this month." + rest + " Click for your fal balance."}>{usd(Math.round(spent * 100) / 100)}{unpriced > 0 && "+"} this month</a>;
 }
 
+const THEMES = [{ value: "system", label: "Match system" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }] as const;
+
 function SettingsMenu() {
   const settings = useStudio((s) => s.settings), eagle = useStudio((s) => s.eagleSince !== null);
   return (
-    <Menu label="Settings" align="right" wide className="icon-button" trigger={<Gear size={18} />}>{() => (
+    <Menu label="Settings" align="end" wide trigger={<Gear />}>{() => (
       <div className="settings">
-        <label>Ask before runs above<span className="money">$<input type="number" min="0" step="0.5" value={settings.confirmAbove} onChange={(e) => editSettings({ confirmAbove: Math.max(0, Number(e.target.value) || 0) })} /></span></label>
-        <label>Ask when the price is unknown<input type="checkbox" checked={!settings.skipUnknownPrice} onChange={(e) => editSettings({ skipUnknownPrice: !e.target.checked })} /></label>
-        <label>Appearance<select value={settings.theme} onChange={(e) => editSettings({ theme: e.target.value as typeof settings.theme })}><option value="system">Match system</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
-        <label>Send every new image to Eagle<input type="checkbox" checked={eagle} onChange={(e) => setAutoEagle(e.target.checked)} /></label>
+        <label className="row">Ask before runs above<span className="money"><Input type="number" className="w-20 pl-6" min="0" step="0.5" value={settings.confirmAbove} onChange={(e) => editSettings({ confirmAbove: Math.max(0, Number(e.target.value) || 0) })} /></span></label>
+        <label className="row">Ask when the price is unknown<Switch checked={!settings.skipUnknownPrice} onCheckedChange={(ask) => editSettings({ skipUnknownPrice: !ask })} /></label>
+        <label className="row">Send every new image to Eagle<Switch checked={eagle} onCheckedChange={setAutoEagle} /></label>
+        <div className="row">Appearance<Select items={THEMES} value={settings.theme} onValueChange={(theme) => { if (theme) editSettings({ theme }); }}>
+          <SelectTrigger aria-label="Appearance"><SelectValue /></SelectTrigger>
+          <SelectContent>{THEMES.map(({ value, label }) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent>
+        </Select></div>
+        <hr />
         <FolderForm />
         <KeyForm />
-        <a href="/?ui=classic">Open the full ima2 interface</a>
+        <a className="quiet-link" href="/?ui=classic">Open the full ima2 interface</a>
       </div>)}
     </Menu>
   );
@@ -122,11 +132,11 @@ function FolderForm() {
   return (
     <form className="key-form" onSubmit={(e) => { e.preventDefault(); void keep(dir.trim() || null); }}>
       <label htmlFor="save-dir">Also save new images to</label>
-      <div><input id="save-dir" value={dir} onChange={(e) => setDir(e.target.value)} readOnly={only !== null} placeholder={only ? "Off. Saves to Pictures / Image Studio" : "Off. Paste a folder, e.g. ~/Pictures"} spellCheck={false} />
-        {dir.trim() !== (saved ?? "") ? <button type="submit" className="solid-button">Save</button>
-          : saved ? <button type="button" className="text-button" onClick={() => void keep(null)}>Turn off</button>
-          : only ? <button type="button" className="solid-button" onClick={() => void keep(only)}>Turn on</button>
-          : chooseFolder && <button type="button" className="solid-button" onClick={() => void chooseFolder?.().then((path) => { if (path) void keep(path); })}>Choose</button>}
+      <div><Input id="save-dir" value={dir} onChange={(e) => setDir(e.target.value)} readOnly={only !== null} placeholder={only ? "Off. Saves to Pictures / Image Studio" : "Off. Paste a folder, e.g. ~/Pictures"} spellCheck={false} />
+        {dir.trim() !== (saved ?? "") ? <Button type="submit">Save</Button>
+          : saved ? <Button type="button" variant="secondary" onClick={() => void keep(null)}>Turn off</Button>
+          : only ? <Button type="button" onClick={() => void keep(only)}>Turn on</Button>
+          : chooseFolder && <Button type="button" onClick={() => void chooseFolder?.().then((path) => { if (path) void keep(path); })}>Choose</Button>}
       </div>
       {problem && <p role="alert">{problem}</p>}
     </form>
@@ -139,7 +149,7 @@ export function KeyForm() {
   return (
     <form className="key-form" onSubmit={async (e) => { e.preventDefault(); if (!key.trim()) return; setState("saving"); const problem = await saveKey(key.trim()); setState(problem ?? "saved"); if (!problem) setKey(""); }}>
       <label htmlFor="fal-key">fal key{ready && " (saved)"}</label>
-      <div><input id="fal-key" type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} placeholder={ready ? "Replace the saved key" : "Paste your key"} /><button type="submit" className="solid-button" disabled={state === "saving"}>{state === "saving" ? "Checking" : "Save"}</button></div>
+      <div><Input id="fal-key" type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} placeholder={ready ? "Replace the saved key" : "Paste your key"} /><Button type="submit" disabled={state === "saving"}>{state === "saving" ? "Checking" : "Save"}</Button></div>
       {state && state !== "saving" && <p role="status">{state === "saved" ? "Key saved" : state}</p>}
     </form>
   );
@@ -157,9 +167,9 @@ export function Peeks() {
   }, []);
   return (
     <div className="peeks">
-      {noCredit && <div className="peek" role="status">Your fal balance is empty<a className="solid-button" href={BILLING} target="_blank" rel="noreferrer">Top up</a><button type="button" aria-label="Hide" onClick={() => set({ noCredit: false })}><X size={14} /></button></div>}
+      {noCredit && <div className="peek" role="status">Your fal balance is empty<a className={buttonVariants({ size: "sm" }) + " rounded-full"} href={BILLING} target="_blank" rel="noreferrer">Top up</a><Button variant="ghost" size="icon-sm" className="-ml-1.5 rounded-full" aria-label="Hide" onClick={() => set({ noCredit: false })}><X /></Button></div>}
       {until && <button type="button" className="peek" onClick={() => setFilter({ until: null })}>{new Date(until + "T12:00:00").toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" })} and earlier<span className="peek-go"><ArrowUp size={14} />Newest</span></button>}
-      {making > 0 && away && !until && <button type="button" className="peek" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}><Loader2 size={14} className="spin" />{making} {making === 1 ? "generation" : "generations"} in progress<ArrowUp size={14} /></button>}
+      {making > 0 && away && !until && <button type="button" className="peek" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}><Loader2 size={14} className="animate-spin" />{making} {making === 1 ? "generation" : "generations"} in progress<ArrowUp size={14} /></button>}
     </div>
   );
 }

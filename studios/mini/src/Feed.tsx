@@ -1,8 +1,9 @@
 import { memo, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Copy, CornerUpLeft, FolderInput, ImagePlus, Library, Loader2, RotateCcw, Star, Trash2, X } from "lucide-react";
 import type { HistoryItem, Job } from "@ima2/studio-kit";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { useStudio, type Run } from "./core.ts";
-import { Choice, Menu } from "./Menu.tsx";
+import { Choice, IconButton, Menu } from "./Menu.tsx";
 import { DRAG_RESULT, EFFORT } from "./Panel.tsx";
 import { modelById, MODELS, usd } from "./models.ts";
 import { parse, readable } from "./prompt.ts";
@@ -36,18 +37,18 @@ export function Feed() {
     else days.push({ label, runs: [run] });
   }
   return (
-    <main className={["feed", look.layout, open ? "panel-open" : "", look.square ? "square" : ""].join(" ")} style={{ "--columns": look.columns } as CSSProperties} onWheel={minimisePanel} onTouchMove={minimisePanel}
+    <main className={["feed", look.layout === "grid" ? "images" : "", open ? "panel-open" : "", look.square ? "square" : ""].join(" ")} style={{ "--columns": look.columns } as CSSProperties} onWheel={minimisePanel} onTouchMove={minimisePanel}
       onClick={(e) => { if (!(e.target as HTMLElement).closest("[data-keeps-panel]")) minimisePanel(); }}>
       {days.map((day) => (
         <section key={day.label}>
           <h2>{day.label}</h2>
           {look.layout === "grid"
-            ? <div className="grid">{day.runs.map((run) => <Cells key={run.runId} run={run} />)}</div>
+            ? <div className="grid-of">{day.runs.map((run) => <Cells key={run.runId} run={run} />)}</div>
             : day.runs.map((run) => <RunRow key={run.runId} run={run} />)}
         </section>
       ))}
       {!runs.length && !loading && <p className="empty">{query ? "No images match that search." : starredOnly ? "Nothing starred yet." : until ? "Nothing that far back." : gigId ? "Nothing in this gig yet." : "Your images will appear here."}</p>}
-      <div ref={end} className="feed-end">{loading && <Loader2 className="spin" size={18} aria-label="Loading" />}</div>
+      <div ref={end} className="feed-end">{loading && <Loader2 className="animate-spin" size={18} aria-label="Loading" />}</div>
     </main>
   );
 }
@@ -89,7 +90,7 @@ const RunRow = memo(function RunRow({ run }: { run: Run }) {
   const { meta } = run, model = modelById(meta?.model ?? run.model), starredOnly = useStudio((s) => s.starredOnly), columns = useStudio((s) => s.look.columns);
   return (
     <article className="run" aria-label={run.prompt || "Generation"}>
-      <div className={columns === 2 && cells(run).length === 1 ? "grid one" : "grid"}><Cells run={run} /></div>
+      <div className={columns === 2 && cells(run).length === 1 ? "grid-of one" : "grid-of"}><Cells run={run} /></div>
       <aside>
         <PromptText run={run} />
         <div className="facts">
@@ -102,8 +103,8 @@ const RunRow = memo(function RunRow({ run }: { run: Run }) {
           </div>
         )}
         <div className="run-buttons" data-keeps-panel>
-          <button type="button" className="chip-button" onClick={() => reuse(run)}><CornerUpLeft size={14} />Reuse</button>
-          {run.active.length > 0 && <button type="button" className="chip-button" onClick={() => void cancel(run)}><X size={14} />Cancel</button>}
+          <Button variant="secondary" size="sm" onClick={() => reuse(run)}><CornerUpLeft />Reuse</Button>
+          {run.active.length > 0 && <Button variant="secondary" size="sm" onClick={() => void cancel(run)}><X />Cancel</Button>}
           {run.active.length === 0 && run.items.length > 0 && !starredOnly && <MoveMenu run={run} />}
         </div>
       </aside>
@@ -115,7 +116,7 @@ function MoveMenu({ run }: { run: Run }) {
   const gigs = useStudio((s) => s.gigs), at = run.items[0]?.folderId ?? null;
   if (!gigs.length) return null;
   return (
-    <Menu label="Move to gig" className="chip-button" trigger={<FolderInput size={14} />}>{(close) => (
+    <Menu label="Move to gig" variant="secondary" size="icon-sm" trigger={<FolderInput />}>{(close) => (
       <>
         {gigs.map((gig) => <Choice key={gig.id} on={gig.id === at} onPick={() => { if (gig.id !== at) void moveRun(run, gig.id); close(); }}>{gig.name}</Choice>)}
         {at && <Choice on={false} onPick={() => { void moveRun(run, null); close(); }}>No gig</Choice>}
@@ -147,9 +148,9 @@ function Failed({ run }: { run: Run }) {
       <p>{run.items.length + run.active.length > 0 && `${many} of ${run.meta?.count ?? many} not made. `}{text}</p>
       {question && <p className="ask">{question}</p>}
       <div data-keeps-panel>
-        {broke && <a className="chip-button" href={BILLING} target="_blank" rel="noreferrer">Top up</a>}
-        {part && <button type="button" className="chip-button" onClick={() => { const ask = question ? null : costQuestion(part); setQuestion(ask); if (!ask) void retry(run); }}><RotateCcw size={14} />{question ? "Retry anyway" : "Retry"}</button>}
-        <button type="button" className="chip-button" onClick={() => dismiss(run)}><X size={14} />Dismiss</button>
+        {broke && <a className={buttonVariants({ size: "sm" })} href={BILLING} target="_blank" rel="noreferrer">Top up</a>}
+        {part && <Button variant={broke ? "secondary" : "default"} size="sm" onClick={() => { const ask = question ? null : costQuestion(part); setQuestion(ask); if (!ask) void retry(run); }}><RotateCcw />{question ? "Retry anyway" : "Retry"}</Button>}
+        <Button variant="secondary" size="sm" onClick={() => dismiss(run)}><X />Dismiss</Button>
       </div>
     </div>
   );
@@ -171,12 +172,12 @@ export function Actions({ item, run }: { item: HistoryItem; run: Run }) {
   const sent = useStudio((s) => s.inEagle.includes(item.historyId));
   return (
     <div className="actions" data-keeps-panel>
-      <button type="button" aria-label="Reuse prompt" title="Reuse prompt" onClick={() => { view(null); reuse(run); }}><CornerUpLeft size={16} /></button>
-      <button type="button" aria-label="Use as reference" title="Use as reference" onClick={() => { view(null); useAsReference(item); }}><ImagePlus size={16} /></button>
-      <button type="button" aria-label={item.favorite ? "Unstar" : "Star"} title={item.favorite ? "Unstar" : "Star"} aria-pressed={item.favorite === true} onClick={() => void toggleStar(item)}><Star size={16} /></button>
-      <button type="button" aria-label="Copy image" title="Copy image" onClick={() => void copyImage(item.url)}><Copy size={16} /></button>
-      <button type="button" aria-label="Send to Eagle" title={sent ? "Already in Eagle" : "Send to Eagle"} disabled={sent} onClick={() => void sendToEagle(item)}><Library size={16} /></button>
-      <button type="button" aria-label="Delete" title="Delete" onClick={() => remove(item)}><Trash2 size={16} /></button>
+      <IconButton small label="Reuse prompt" onClick={() => { view(null); reuse(run); }}><CornerUpLeft /></IconButton>
+      <IconButton small label="Use as reference" onClick={() => { view(null); useAsReference(item); }}><ImagePlus /></IconButton>
+      <IconButton small label={item.favorite ? "Unstar" : "Star"} pressed={item.favorite === true} onClick={() => void toggleStar(item)}><Star /></IconButton>
+      <IconButton small label="Copy image" onClick={() => void copyImage(item.url)}><Copy /></IconButton>
+      <IconButton small label="Send to Eagle" disabled={sent} onClick={() => void sendToEagle(item)}><Library /></IconButton>
+      <IconButton small label="Delete" onClick={() => remove(item)}><Trash2 /></IconButton>
     </div>
   );
 }

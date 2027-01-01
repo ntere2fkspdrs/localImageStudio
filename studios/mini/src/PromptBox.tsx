@@ -112,7 +112,7 @@ export function PromptBox({ value, refs, onChange, onSubmit, onHover, hovered, h
   return (
     <div className="prompt-wrap">
       {asking && (
-        <div className="menu up left tag-menu" role="listbox" aria-label="Tag a reference">
+        <div className="tag-menu" role="listbox" aria-label="Tag a reference">
           {offered.map((ref, i) => (
             <button key={ref.id} type="button" role="option" aria-selected={i === pick} className="choice" onPointerDown={(e) => { e.preventDefault(); insert(ref); }} onPointerEnter={() => setPick(i)}>
               <img src={ref.url} alt="" />{ref.name}

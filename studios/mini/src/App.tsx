@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { clearNotice, getState, useStudio } from "./core.ts";
 import { Actions, Feed, modelName, PromptText } from "./Feed.tsx";
+import { IconButton, menuIsOpen } from "./Menu.tsx";
 import { Panel } from "./Panel.tsx";
 import { usd } from "./models.ts";
 import { runsOf } from "./runs.ts";
@@ -14,13 +15,17 @@ export function App() {
   const theme = useStudio((s) => s.settings.theme), notices = useStudio((s) => s.notices), viewing = useStudio((s) => s.viewing), keyReady = useStudio((s) => s.keyReady), offline = useStudio((s) => s.offline);
   useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
   useEffect(() => {
+    // Looked at before anything handles the key: by the time it gets here, Escape may already have closed the menu.
+    let inMenu = false;
+    const before = () => { inMenu = menuIsOpen(); };
     const keys = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || getState().viewing) return;
+      if (event.defaultPrevented || inMenu || getState().viewing) return;
       if (event.key === "/" && !typing(event.target)) { event.preventDefault(); openPanel(); }
       if (event.key === "Escape") minimisePanel();
     };
+    window.addEventListener("keydown", before, true);
     window.addEventListener("keydown", keys);
-    return () => window.removeEventListener("keydown", keys);
+    return () => { window.removeEventListener("keydown", before, true); window.removeEventListener("keydown", keys); };
   }, []);
   return (
     <>
@@ -39,7 +44,7 @@ export function App() {
 }
 
 function KeyCard() {
-  return <section className="panel key-card" aria-label="Connect fal"><h1>Connect fal to start</h1><p>Images are made on your own fal account. The key is checked with fal and stored on this computer's image server.</p><KeyForm /><a href="https://fal.ai/dashboard/keys" target="_blank" rel="noreferrer">Create a key at fal.ai</a></section>;
+  return <section className="panel key-card" aria-label="Connect fal"><h1>Connect fal to start</h1><p>Images are made on your own fal account. The key is checked with fal and stored on this computer's image server.</p><KeyForm /><a className="quiet-link" href="https://fal.ai/dashboard/keys" target="_blank" rel="noreferrer">Create a key at fal.ai</a></section>;
 }
 
 function Viewer({ id }: { id: string }) {
@@ -61,7 +66,7 @@ function Viewer({ id }: { id: string }) {
       }}>
       <div className="viewer-image"><img src={item.url} alt={run.prompt} /></div>
       <aside>
-        <button type="button" className="icon-button close" aria-label="Close" onClick={() => view(null)}><X size={18} /></button>
+        <IconButton label="Close" className="close" onClick={() => view(null)}><X /></IconButton>
         <PromptText run={run} />
         <dl>
           <dt>Model</dt><dd>{modelName(run.model)}</dd>
@@ -70,7 +75,7 @@ function Viewer({ id }: { id: string }) {
           <dt>Made</dt><dd>{new Date(run.createdAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</dd>
         </dl>
         <Actions item={item} run={run} />
-        <div className="viewer-nav"><button type="button" className="icon-button" aria-label="Newer image" disabled={at <= 0} onClick={() => go(-1)}><ChevronLeft size={18} /></button><button type="button" className="icon-button" aria-label="Older image" disabled={at >= all.length - 1} onClick={() => go(1)}><ChevronRight size={18} /></button></div>
+        <div className="viewer-nav"><IconButton label="Newer image" disabled={at <= 0} onClick={() => go(-1)}><ChevronLeft /></IconButton><IconButton label="Older image" disabled={at >= all.length - 1} onClick={() => go(1)}><ChevronRight /></IconButton></div>
       </aside>
     </dialog>
   );

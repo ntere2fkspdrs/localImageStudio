@@ -291,7 +291,7 @@ test("each gig keeps its own draft, and a run can move into a gig", async ({ pag
   await expect(prompt(page)).toHaveText("Poster idea");
   await page.getByRole("tab", { name: "All images" }).click();
   await run(page, "Paid again").getByRole("button", { name: "Move to gig" }).click();
-  await run(page, "Paid again").getByRole("radio", { name: "Posters" }).click();
+  await page.getByRole("radio", { name: "Posters" }).click();
   await expect(page.getByText("Moved to Posters")).toBeVisible();
   await page.getByRole("tab", { name: "Posters" }).click();
   await expect(run(page, "Paid again").getByRole("button", { name: "View image" })).toHaveCount(4);
@@ -361,7 +361,7 @@ test("the view menu changes layout, size and crop, and remembers them", async ({
   await page.getByRole("radio", { name: /Small/ }).click();
   await expect.poll(width).toBeLessThan(large * 0.6);
   await page.getByRole("radio", { name: "Images only" }).click();
-  await page.getByLabel("Crop to squares").check();
+  await page.getByRole("switch", { name: "Crop to squares" }).check();
   await expect(page.getByRole("article")).toHaveCount(0);
   await page.reload();
   await expect(tiles.nth(3)).toBeVisible();
@@ -376,7 +376,7 @@ test("the Eagle switch sends new images only, once each, and waits for a closed 
   await open(page);
   const before = eagle().length, closed = join(process.env.MINI_TEST_DIR!, "eagle-closed");
   await page.getByRole("button", { name: "Settings" }).click();
-  await page.getByLabel("Send every new image to Eagle").check();
+  await page.getByRole("switch", { name: "Send every new image to Eagle" }).check();
   await page.keyboard.press("Escape");
   await write(page, "Auto to Eagle");
   await go(page).click();
@@ -396,7 +396,7 @@ test("the Eagle switch sends new images only, once each, and waits for a closed 
   expect(new Set(eagle().slice(before).map((item) => item.path)).size).toBe(8);
 
   await page.getByRole("button", { name: "Settings" }).click();
-  await page.getByLabel("Send every new image to Eagle").uncheck();
+  await page.getByRole("switch", { name: "Send every new image to Eagle" }).uncheck();
   await page.keyboard.press("Escape");
   await write(page, "Not for Eagle");
   await go(page).click();

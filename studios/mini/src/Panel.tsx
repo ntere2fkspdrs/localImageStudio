@@ -2,10 +2,12 @@
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { ArrowUp, ChevronDown, Copy, Gauge, ImagePlus, Layers, Loader2, Maximize2, Sparkles, X } from "lucide-react";
 import { pickImages } from "./local.ts";
-import { Choice, Menu } from "./Menu.tsx";
+import { Choice, IconButton, Menu } from "./Menu.tsx";
 import { PromptBox, type PromptHandle } from "./PromptBox.tsx";
 import { MODELS, RATIOS, RESOLUTIONS, modelById, sizeFor, usd } from "./models.ts";
 import { readable } from "./prompt.ts";
+import { Button } from "@/components/ui/button";
+import { Kbd } from "@/components/ui/kbd";
 import { getState, notify, useStudio } from "./core.ts";
 import { runIdOf } from "./runs.ts";
 import { addFiles, copyImage, costQuestion, draftPrice, draftProblem, editDraft, editSettings, generate, minimisePanel, openPanel, removeRef, renameRef, useAsReference } from "./store.ts";
@@ -40,8 +42,8 @@ function Bar() {
     <button type="button" className="bar" aria-label="Open the generation panel" title="Open (press /)" onClick={openPanel} onDragEnter={(e) => { if (wanted(e)) openPanel(); }}>
       <span className="bar-text">{readable(draft.template, draft.refs) || "Describe your image"}</span>
       <span className="bar-model">{modelById(draft.model).name}</span>
-      {making > 0 && <span className="bar-busy"><Loader2 size={14} className="spin" />{making} generating</span>}
-      <kbd>/</kbd>
+      {making > 0 && <span className="bar-busy"><Loader2 size={14} className="animate-spin" />{making} generating</span>}
+      <Kbd>/</Kbd>
     </button>
   );
 }
@@ -69,7 +71,7 @@ function Open() {
   useEffect(() => {
     const keys = (event: globalThis.KeyboardEvent) => {
       if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey) || event.defaultPrevented || event.repeat || question || getState().viewing) return;
-      if (event.target instanceof Element && event.target.closest(".menu")) return;
+      if (event.target instanceof Element && event.target.closest("[data-slot=popover-content]")) return;
       event.preventDefault();
       submit();
     };
@@ -95,12 +97,12 @@ function Open() {
           ))}
           {draft.refs.length < model.maxRefs && (
             <button type="button" className={draft.refs.length ? "ref-add small" : "ref-add"} aria-label="Add reference images" title="Click, paste or drop images" onClick={() => void pickImages().then((files) => { if (files) void addFiles(files); else file.current?.click(); }, () => file.current?.click())}>
-              {uploading > 0 ? <Loader2 size={16} className="spin" /> : <ImagePlus size={16} />}{!draft.refs.length && <span>References</span>}
+              {uploading > 0 ? <Loader2 size={16} className="animate-spin" /> : <ImagePlus size={16} />}{!draft.refs.length && <span>References</span>}
             </button>
           )}
           <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" multiple hidden onChange={(e) => { void addFiles([...(e.target.files ?? [])]); e.target.value = ""; }} />
         </div>
-        <button type="button" className="icon-button" aria-label="Minimise" title="Minimise (Esc)" onClick={minimisePanel}><ChevronDown size={18} /></button>
+        <IconButton label="Minimise" onClick={minimisePanel}><ChevronDown /></IconButton>
       </div>
 
       <PromptBox handle={prompt} value={draft.template} refs={draft.refs} hovered={hovered} onHover={setHovered} onSubmit={submit} onChange={(template) => editDraft({ template })} />
@@ -109,40 +111,39 @@ function Open() {
         <div className="confirm" role="alertdialog" aria-label="Confirm cost" onKeyDown={(e) => { if (e.key === "Enter" && e.repeat) e.preventDefault(); /* keys still held from Generate */ }}>
           <p>{question}</p>
           <div>
-            {price === null && <button type="button" className="text-button" onClick={() => { editSettings({ skipUnknownPrice: true }); setAsking(false); void generate(); }}>Generate and don't ask again</button>}
-            <button type="button" className="text-button" onClick={() => setAsking(false)}>Cancel</button>
-            <button type="button" className="solid-button" autoFocus onClick={() => { setAsking(false); void generate(); }}>Generate</button>
+            {price === null && <Button variant="ghost" onClick={() => { editSettings({ skipUnknownPrice: true }); setAsking(false); void generate(); }}>Generate and don't ask again</Button>}
+            <Button variant="ghost" onClick={() => setAsking(false)}>Cancel</Button>
+            <Button autoFocus onClick={() => { setAsking(false); void generate(); }}>Generate</Button>
           </div>
         </div>
       )}
 
       <div className="panel-bottom">
         <div className="controls">
-          <Menu up wide label="Model" trigger={<><Sparkles size={16} />{model.name}</>}>{(close) => MODELS.map((m) => (
+          <Menu up variant="secondary" size="default" wide label="Model" trigger={<><Sparkles />{model.name}</>}>{(close) => MODELS.map((m) => (
             <Choice key={m.id} on={m.id === model.id} onPick={() => { editDraft({ model: m.id }); close(); }}>
               <span className="model-row"><span>{m.name}<em>{m.priceHint}</em></span><small>{m.blurb}</small></span>
             </Choice>))}
           </Menu>
-          <Menu up label="Aspect ratio" trigger={<><Shape ratio={draft.ratio} />{draft.ratio}</>}>{(close) => RATIOS.map((ratio) => (
+          <Menu up variant="secondary" size="default" label="Aspect ratio" trigger={<><Shape ratio={draft.ratio} />{draft.ratio}</>}>{(close) => RATIOS.map((ratio) => (
             <Choice key={ratio} on={ratio === draft.ratio} onPick={() => { editDraft({ ratio }); close(); }}><Shape ratio={ratio} />{ratio}</Choice>))}
           </Menu>
-          <Menu up label="Resolution" trigger={<><Maximize2 size={16} />{draft.resolution}</>}>{(close) => RESOLUTIONS.map((resolution) => {
+          <Menu up variant="secondary" size="default" label="Resolution" trigger={<><Maximize2 />{draft.resolution}</>}>{(close) => RESOLUTIONS.map((resolution) => {
             const s = sizeFor(draft.ratio, resolution);
             return <Choice key={resolution} on={resolution === draft.resolution} onPick={() => { editDraft({ resolution }); close(); }}>{resolution}<small>{s.width} × {s.height}</small></Choice>;
           })}</Menu>
           {model.efforts.length > 0 && (
-            <Menu up label="Effort" trigger={<><Gauge size={16} />{EFFORT[draft.effort] ?? draft.effort}</>}>{(close) => model.efforts.map((effort) => (
+            <Menu up variant="secondary" size="default" label="Effort" trigger={<><Gauge />{EFFORT[draft.effort] ?? draft.effort}</>}>{(close) => model.efforts.map((effort) => (
               <Choice key={effort} on={effort === draft.effort} onPick={() => { editDraft({ effort }); close(); }}>{EFFORT[effort] ?? effort}</Choice>))}
             </Menu>
           )}
-          <Menu up label="Number of images" trigger={<><Layers size={16} />{draft.count}</>}>{(close) => Array.from({ length: model.maxCount }, (_, i) => i + 1).map((count) => (
+          <Menu up variant="secondary" size="default" label="Number of images" trigger={<><Layers />{draft.count}</>}>{(close) => Array.from({ length: model.maxCount }, (_, i) => i + 1).map((count) => (
             <Choice key={count} on={count === draft.count} onPick={() => { editDraft({ count }); close(); }}>{count} {count === 1 ? "image" : "images"}</Choice>))}
           </Menu>
         </div>
-        <div className="go">
-          <span className="price" title={`${draft.count} at ${size.width} × ${size.height}`}>{price === null ? "Price varies" : usd(price)}</span>
-          <button type="button" className="go-button" aria-label="Generate" title={problem ?? "Generate (⌘ Enter)"} aria-disabled={problem !== null} onClick={(e) => { if (e.detail < 2) submit(); }}><ArrowUp size={20} /></button>
-        </div>
+        <Button size="lg" className="gap-2 px-3.5 font-semibold aria-disabled:opacity-45" aria-label="Generate" title={problem ?? `Generate (⌘ Enter): ${draft.count} at ${size.width} × ${size.height}`} aria-disabled={problem !== null} onClick={(e) => { if (e.detail < 2) submit(); }}>
+          <ArrowUp />Generate<span className="font-medium tabular-nums opacity-65">{price === null ? "Price varies" : usd(price)}</span>
+        </Button>
       </div>
     </section>
   );
