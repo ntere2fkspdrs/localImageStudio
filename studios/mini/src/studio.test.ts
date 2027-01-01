@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { MODELS, RATIOS, RESOLUTIONS, modelById, runPrice, sizeFor, usd } from "./models.ts";
+import { cells, expected, jobIds, monthSpend, perRequest, runIdOf, runsOf } from "./runs.ts";
+import type { Draft, RunMeta } from "./core.ts";
 import { brokenTags, cleanName, compile, nextName, parse, readable } from "./prompt.ts";
 
 test("every size fits both models' limits", () => {
@@ -48,4 +50,36 @@ test("names stay short, safe and unique", () => {
   assert.equal(cleanName(" @Red jacket! ", []), "Red-jacket");
   assert.equal(cleanName("jacket", ["jacket"]), "jacket2");
   assert.equal(nextName(["image1", "image3"]), "image2");
+});
+
+const ID = "11111111-2222-4333-8444-555555555555";
+const draft: Draft = { template: "x", refs: [], model: MODELS[0]!.id, ratio: "1:1", resolution: "1K", effort: "low", count: 4 };
+const ref = { id: "a", name: "a", path: "a", url: "a" };
+
+test("images are asked for one by one unless that would bill the references again", () => {
+  assert.deepEqual(jobIds(ID, draft), [0, 1, 2, 3].map((n) => `${ID}.${n}`));
+  assert.equal(perRequest({ ...draft, refs: [ref] }), 1);
+  const gpt = { ...draft, model: MODELS[1]!.id };
+  assert.equal(perRequest(gpt), 1);
+  assert.deepEqual(jobIds(ID, { ...gpt, refs: [ref] }), [`${ID}.0`]);
+  assert.equal(runIdOf(`${ID}.3`), ID);
+  assert.equal(runIdOf("req_12.5"), "req_12.5");
+});
+
+test("images of one run keep their places while others are still being made", () => {
+  const meta: RunMeta = { ...draft, jobId: ID, createdAt: "2027-01-01T00:00:00Z", price: 0.12, gigId: null, each: 1 };
+  const item = (n: number) => ({ historyId: "f" + n, jobId: `${ID}.${n}`, createdAt: `2027-01-01T00:00:0${9 - n}Z`, model: draft.model }) as never;
+  const job = (n: number, status: string) => [`${ID}.${n}`, { jobId: `${ID}.${n}`, status, createdAt: meta.createdAt, target: draft.model, request: {} }];
+  const [run, ...rest] = runsOf({ items: [item(2), item(0)], jobs: Object.fromEntries([job(1, "running"), job(3, "failed")]) as never, metas: { [ID]: meta }, gigId: null, query: "", starredOnly: false, until: null });
+  assert.equal(rest.length, 0);
+  assert.deepEqual(cells(run!).map((c) => ("item" in c ? c.item.historyId : "waiting")), ["f0", "waiting", "f2"]);
+  assert.equal(run!.failed.length, 1);
+});
+
+test("the month's total counts only images that were made", () => {
+  const meta = (more: Partial<RunMeta>): RunMeta => ({ ...draft, jobId: ID, createdAt: "2027-01-10T12:00:00Z", price: 0.12, gigId: null, ...more });
+  const metas = { a: meta({ made: 3 }), b: meta({}), c: meta({ made: 4, createdAt: "2026-12-10T12:00:00Z" }), d: meta({ made: 2, price: null }) };
+  assert.deepEqual(monthSpend(metas, new Date("2027-01-20T12:00:00Z")), { usd: 0.09, unpriced: 2 });
+  assert.equal(expected([]), null);
+  assert.equal(expected([30, 10, 20]), 20);
 });

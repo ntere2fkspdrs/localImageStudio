@@ -1,7 +1,7 @@
 /** The prompt field: plain text with reference chips. Typing @ offers the attached references. */
 import { useEffect, useImperativeHandle, useRef, useState, type KeyboardEvent, type Ref as ReactRef } from "react";
 import { parse, tag } from "./prompt.ts";
-import type { Ref } from "./store.ts";
+import type { Ref } from "./core.ts";
 
 export interface PromptHandle { focus: () => void; insert: (ref: Ref) => void }
 interface Props { value: string; refs: Ref[]; onChange: (template: string) => void; onSubmit: () => void; onHover: (refId: string | null) => void; hovered: string | null; handle: ReactRef<PromptHandle> }

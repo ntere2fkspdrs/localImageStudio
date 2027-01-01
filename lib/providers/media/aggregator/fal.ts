@@ -25,6 +25,8 @@ const PREFIX = "FAL";
 const QUEUE_BASE = "https://queue.fal.run";
 export const FAL_PLATFORM_BASE = "https://api.fal.ai/v1";
 /** Any public endpoint id works; the pricing API only answers authenticated callers. */
+// fal keeps results at public links. Ours are downloaded at once, so the links only need to live for an hour.
+const RESULT_LIFETIME = { "x-fal-object-lifecycle-preference": JSON.stringify({ expiration_duration_seconds: 3600 }) };
 const VALIDATE_ENDPOINT = "fal-ai/flux/dev";
 
 export function falHeaders(ctx: MediaAdapterContext): Record<string, string> {
@@ -75,7 +77,7 @@ async function submit(ctx: MediaAdapterContext, request: MediaSubmitRequest): Pr
   const { schema, kind } = await resolveEndpoint(ctx, request);
   const body = buildSchemaBody(PREFIX, schema, request);
   const url = joinUrl(ctx.baseUrl ?? QUEUE_BASE, schema.endpoint);
-  const res = asRecord(await requestJson(ctx, { url, headers: falHeaders(ctx), body, prefix: PREFIX, readError: readFalError }));
+  const res = asRecord(await requestJson(ctx, { url, headers: { ...falHeaders(ctx), ...RESULT_LIFETIME }, body, prefix: PREFIX, readError: readFalError }));
   const id = asString(res.request_id);
   if (!id) throw adapterError({ prefix: PREFIX, category: "upstream", reason: "BAD_RESPONSE", message: "fal returned no request_id" });
   const base = `${appBase(ctx, schema.endpoint)}/requests/${id}`;

@@ -1,125 +1,13 @@
-/** All studio state. Results and prompts live on the server; drafts and how each run was set up live in this browser. */
-import { useSyncExternalStore } from "react";
-import { createStudioClient, isTerminal, savedFileInput, type Folder, type HistoryItem, type Job } from "@ima2/studio-kit";
-import { MODELS, modelById, runPrice, sizeFor, usd, type Ratio, type Resolution } from "./models.ts";
-import { brokenTags, cleanName, compile, nextName, type PromptRef } from "./prompt.ts";
+/** What the studio does. Results and prompts live on the server; drafts and how each run was set up live in this browser. */
+import { isTerminal, savedFileInput, type HistoryItem, type Job } from "@ima2/studio-kit";
+import { client, load, notify, reason, save, set, state, UNDO_MS, type Draft, type Ref, type Run, type RunMeta, type Settings, type State } from "./core.ts";
+import { addToEagle, localSettings } from "./local.ts";
+import { MODELS, modelById, runPrice, sizeFor, usd } from "./models.ts";
+import { brokenTags, cleanName, compile, nextName, readable } from "./prompt.ts";
+import { jobIds, outOfCredit, perRequest, runIdOf, waitKey } from "./runs.ts";
 
 const PROVIDER = "fal";
 const PAGE = 60;
-
-/** A reference image. path is a file in the server's own storage, so it is still there after a restart. */
-export interface Ref extends PromptRef { path: string; url: string }
-
-export interface Draft {
-  template: string;
-  refs: Ref[];
-  model: string;
-  ratio: Ratio;
-  resolution: Resolution;
-  effort: string;
-  count: number;
-}
-
-/** How a run was set up; the server keeps the prompt and files, this keeps tags, references, size and price. */
-export interface RunMeta extends Draft { jobId: string; createdAt: string; price: number | null; gigId: string | null }
-
-export interface Run {
-  jobId: string;
-  createdAt: string;
-  status: "working" | "done" | "failed" | "canceled";
-  items: HistoryItem[];
-  prompt: string;
-  model: string;
-  meta?: RunMeta;
-  error?: string;
-}
-
-export interface Settings { confirmAbove: number; theme: "system" | "light" | "dark"; skipUnknownPrice: boolean }
-export interface Notice { id: number; text: string; undo?: () => void }
-
-interface State {
-  ready: boolean;
-  offline: boolean;
-  keyReady: boolean | null;
-  draft: Draft;
-  panelOpen: boolean;
-  settings: Settings;
-  gigs: Folder[];
-  gigId: string | null;
-  query: string;
-  starredOnly: boolean;
-  items: HistoryItem[];
-  cursor: string | null;
-  loading: boolean;
-  jobs: Record<string, Job>;
-  metas: Record<string, RunMeta>;
-  dismissed: string[];
-  uploading: number;
-  notices: Notice[];
-  viewing: string | null;
-}
-
-const DRAFT: Draft = { template: "", refs: [], model: MODELS[0]!.id, ratio: "16:9", resolution: "1.5K", effort: "medium", count: 4 };
-const SETTINGS: Settings = { confirmAbove: 1, theme: "system", skipUnknownPrice: false };
-
-function load<T>(key: string, fallback: T): T {
-  try {
-    const raw = localStorage.getItem("mini." + key);
-    if (raw === null) return fallback;
-    const value = JSON.parse(raw) as T;
-    return fallback && typeof fallback === "object" && !Array.isArray(fallback) ? { ...fallback, ...value } : value;
-  } catch { return fallback; }
-}
-function save(key: string, value: unknown): void {
-  try { localStorage.setItem("mini." + key, JSON.stringify(value)); } catch { /* storage full or blocked: the session still works */ }
-}
-
-function browserId(): string {
-  const key = "ima2.browserId"; // shared with the classic UI, so stars match
-  const known = localStorage.getItem(key);
-  if (known) return known;
-  const id = Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 9);
-  localStorage.setItem(key, id);
-  return id;
-}
-
-export const client = createStudioClient({ browserId: browserId(), sessionId: "studio-mini" });
-
-let state: State = {
-  ready: false, offline: false, keyReady: null, draft: load("draft", DRAFT), panelOpen: load("panelOpen", true), settings: load("settings", SETTINGS),
-  gigs: [], gigId: load<string | null>("gigId", null), query: "", starredOnly: false, items: [], cursor: null, loading: true,
-  jobs: {}, metas: load("runs", {}), dismissed: load<string[]>("dismissed", []), uploading: 0, notices: [], viewing: null,
-};
-const listeners = new Set<() => void>();
-
-function set(patch: Partial<State>): void {
-  state = { ...state, ...patch };
-  if ("draft" in patch) save("draft", state.draft);
-  if ("panelOpen" in patch) save("panelOpen", state.panelOpen);
-  if ("settings" in patch) save("settings", state.settings);
-  if ("gigId" in patch) save("gigId", state.gigId);
-  if ("dismissed" in patch) save("dismissed", state.dismissed.slice(-300));
-  if ("metas" in patch) {
-    const recent = Object.values(state.metas).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 2000);
-    save("runs", Object.fromEntries(recent.map((m) => [m.jobId, m])));
-  }
-  for (const listener of listeners) listener();
-}
-
-export function useStudio<T>(pick: (s: State) => T): T {
-  return useSyncExternalStore((cb) => { listeners.add(cb); return () => listeners.delete(cb); }, () => pick(state));
-}
-export const getState = (): State => state;
-
-/* ---------- notices ---------- */
-let noticeId = 0;
-export function notify(text: string, undo?: () => void): void {
-  const id = (noticeId += 1);
-  set({ notices: [...state.notices.filter((n) => n.text !== text || n.undo), { id, text, ...(undo ? { undo } : {}) }].slice(-3) });
-  setTimeout(() => clearNotice(id), undo ? UNDO_MS : 5000);
-}
-export const clearNotice = (id: number): void => { if (state.notices.some((n) => n.id === id)) set({ notices: state.notices.filter((n) => n.id !== id) }); };
-const reason = (error: unknown): string => (error instanceof Error && error.message ? error.message : "Something went wrong");
 
 /* ---------- panel and draft ---------- */
 export const openPanel = (): void => set({ panelOpen: true });
@@ -133,6 +21,17 @@ export function editDraft(patch: Partial<Draft>): void {
   if (model.efforts.length && !model.efforts.includes(draft.effort)) draft.effort = model.defaultEffort ?? model.efforts[0]!;
   set({ draft });
 }
+
+/** Every gig keeps its own half-written prompt, references and settings. The open one is state.draft. */
+const drafts: Record<string, Draft> = load("drafts", {});
+const ALL = "all";
+const here = (): string => state.gigId ?? ALL;
+function putDraft(gig: string, draft: Draft): void {
+  if (gig === here()) { set({ draft }); return; }
+  drafts[gig] = draft;
+  save("drafts", drafts);
+}
+const draftOf = (gig: string): Draft => (gig === here() ? state.draft : drafts[gig] ?? { ...state.draft, template: "", refs: [] });
 
 export function draftPrice(draft: Draft): number | null {
   return runPrice(modelById(draft.model), draft.ratio, draft.resolution, draft.count, draft.refs.length);
@@ -158,19 +57,19 @@ export function draftProblem(draft: Draft): string | null {
 /* ---------- references ---------- */
 const newId = (): string => Math.random().toString(36).slice(2, 10);
 
-function addRef(path: string, url: string): Ref | null {
-  const { refs, model } = state.draft;
+function addRef(path: string, url: string, gig = here()): Ref | null {
+  const draft = draftOf(gig), { refs, model } = draft;
   const same = refs.find((ref) => ref.path === path);
   if (same) return same;
   const limit = modelById(model).maxRefs;
   if (refs.length >= limit) { notify(`${modelById(model).name} takes up to ${limit} references`); return null; }
   const ref: Ref = { id: newId(), name: nextName(refs.map((r) => r.name)), path, url };
-  editDraft({ refs: [...refs, ref] });
+  putDraft(gig, { ...draft, refs: [...refs, ref] });
   return ref;
 }
 
 export async function addFiles(files: readonly File[]): Promise<void> {
-  const images = files.filter((file) => file.type.startsWith("image/"));
+  const images = files.filter((file) => file.type.startsWith("image/")), gig = here(); // stays with the gig it was added in
   if (files.length && !images.length) notify("Only images can be used as references");
   for (const file of images) {
     set({ uploading: state.uploading + 1 });
@@ -179,7 +78,7 @@ export async function addFiles(files: readonly File[]): Promise<void> {
       // A plain upload can be cleaned up by the server; an element is a kept copy.
       const element = await client.elements.fromUpload({ inputId: upload.inputId, name: file.name.slice(0, 60) || "Reference", kind: "product" });
       const image = element.images[0]!;
-      addRef(image.path, image.url);
+      addRef(image.path, image.url, gig);
     } catch (error) { notify("Could not add " + file.name + ": " + reason(error)); }
     finally { set({ uploading: state.uploading - 1 }); }
   }
@@ -195,7 +94,7 @@ export function renameRef(id: string, raw: string): void {
 }
 
 export function reuse(run: Run): void {
-  const meta = run.meta, before = state.draft;
+  const meta = run.meta, before = state.draft, gig = here();
   if (meta) {
     const { template, refs, model, ratio, resolution, effort, count } = meta;
     editDraft({ template, refs, model, ratio, resolution, effort, count });
@@ -204,46 +103,48 @@ export function reuse(run: Run): void {
     editDraft({ template: run.prompt, refs: [], ...(known ? { model: run.model } : {}) });
   }
   openPanel();
-  if (before.template.trim() && before.template !== state.draft.template) notify("Your prompt was replaced", () => set({ draft: before }));
+  if (before.template.trim() && before.template !== state.draft.template) notify("Your prompt was replaced", () => putDraft(gig, before));
 }
 
 /* ---------- running ---------- */
 const sending = new Set<string>(), checking = new Set<string>();
 
-export async function generate(draft: Draft = state.draft, requestId: string = crypto.randomUUID()): Promise<void> {
+export async function generate(draft: Draft = state.draft): Promise<void> {
   const problem = draftProblem(draft);
   if (problem) { notify(problem); return; }
-  const model = modelById(draft.model);
-  const { width, height } = sizeFor(draft.ratio, draft.resolution);
-  const now = new Date().toISOString();
-  const meta: RunMeta = { ...draft, jobId: requestId, createdAt: now, price: draftPrice(draft), gigId: state.gigId };
-  const prompt = compile(draft.template, draft.refs, model.refWord);
+  const runId = crypto.randomUUID();
+  const meta: RunMeta = { ...draft, jobId: runId, createdAt: new Date().toISOString(), price: draftPrice(draft), gigId: state.gigId, each: perRequest(draft) };
+  set({ metas: { ...state.metas, [runId]: meta } });
+  if (state.until) setFilter({ until: null }); // otherwise the new run would be missing from view
+  await sendAll(meta, jobIds(runId, draft));
+}
+
+async function sendAll(meta: RunMeta, ids: readonly string[]): Promise<void> {
+  const model = modelById(meta.model), now = new Date().toISOString();
+  const { width, height } = sizeFor(meta.ratio, meta.resolution);
   const body = {
-    model: model.id, provider: PROVIDER, task: draft.refs.length ? "image-to-image" as const : "text-to-image" as const, prompt, count: draft.count,
-    ...(model.efforts.length ? { quality: draft.effort } : {}),
-    inputs: draft.refs.map((ref) => ({ role: "source-image" as const, inputId: savedFileInput(ref.path).inputId })),
+    model: model.id, provider: PROVIDER, task: meta.refs.length ? "image-to-image" as const : "text-to-image" as const,
+    prompt: compile(meta.template, meta.refs, model.refWord), count: meta.each ?? meta.count,
+    ...(model.efforts.length ? { quality: meta.effort } : {}),
+    inputs: meta.refs.map((ref) => ({ role: "source-image" as const, inputId: savedFileInput(ref.path).inputId })),
     vendorOptions: { image_size: { width, height } },
-    clientRequestId: requestId,
   };
-  const pending: Job = { jobId: requestId, kind: "media", target: model.id, status: "queued", createdAt: now, updatedAt: now, request: body, outputs: [] };
-  sending.add(requestId);
-  set({ metas: { ...state.metas, [requestId]: meta }, jobs: { ...state.jobs, [requestId]: pending } });
-  try {
-    const { jobId } = await client.media.submit(body);
-    sending.delete(requestId);
-    if (jobId !== requestId) {
-      const { [requestId]: _meta, ...metas } = state.metas, { [requestId]: _job, ...jobs } = state.jobs;
-      set({ metas: { ...metas, [jobId]: { ...meta, jobId } }, jobs: { ...jobs, [jobId]: { ...pending, jobId } } });
-    }
-  } catch (error) {
-    fail(requestId, reason(error));
-  }
+  const pending = ids.map((jobId): Job => ({ jobId, kind: "media", target: model.id, status: "queued", createdAt: now, updatedAt: now, request: { ...body, clientRequestId: jobId }, outputs: [] }));
+  for (const id of ids) sending.add(id);
+  set({ jobs: { ...state.jobs, ...Object.fromEntries(pending.map((job) => [job.jobId, job])) } });
+  await Promise.all(ids.map(async (jobId) => {
+    try {
+      await client.media.submit({ ...body, clientRequestId: jobId });
+      sending.delete(jobId);
+    } catch (error) { fail(jobId, reason(error)); }
+  }));
 }
 
 function fail(jobId: string, message: string): void {
   const job = state.jobs[jobId];
   if (!job || isTerminal(job)) return;
   set({ jobs: { ...state.jobs, [jobId]: { ...job, status: "failed", error: { code: "FAILED", message, category: "unknown", retryable: false } as NonNullable<Job["error"]> } } });
+  if (outOfCredit(message)) set({ noCredit: true });
 }
 
 /** Did the server get this request after all? Throws when the server cannot say. */
@@ -255,39 +156,47 @@ async function foundOnServer(jobId: string): Promise<boolean> {
   return saved || job !== undefined;
 }
 
+const without = (jobs: Record<string, Job>, ids: readonly string[]): Record<string, Job> => Object.fromEntries(Object.entries(jobs).filter(([id]) => !ids.includes(id)));
+
+/** What a retry of the failed part would cost, as a draft for costQuestion(). */
+export const failedPart = (run: Run): Draft | null => (run.meta ? { ...run.meta, count: run.failed.length * (run.meta.each ?? run.meta.count) } : null);
+
 /**
- * Only ever called from a click. When the first request never got an answer it may still have run, and the server
- * refuses a repeated id only while that job is active. So look for it first, and send nothing if that fails.
+ * Only ever called from a click, and only sends what failed. When a request never got an answer it may still have run,
+ * and the server refuses a repeated id only while that job is active. So look for it first, and send nothing if that fails.
  */
 export async function retry(run: Run): Promise<void> {
-  if (!run.meta || checking.has(run.jobId)) return;
-  const unanswered = sending.has(run.jobId);
-  const { jobId: _id, createdAt: _at, price: _price, gigId: _gig, ...draft } = run.meta;
-  const problem = draftProblem(draft);
+  const { meta } = run;
+  if (!meta || checking.has(run.runId)) return;
+  const problem = draftProblem(meta);
   if (problem) { notify(problem); return; }
-  if (unanswered) {
-    checking.add(run.jobId);
-    try {
-      if (await foundOnServer(run.jobId)) { sending.delete(run.jobId); return; }
-    } catch { notify("Can't reach the image server to check whether this already ran. Nothing was sent."); return; }
-    finally { checking.delete(run.jobId); }
-  }
-  const { [run.jobId]: _job, ...jobs } = state.jobs;
-  set({ jobs, ...(unanswered ? {} : { dismissed: [...state.dismissed, run.jobId] }) });
-  void generate(draft, unanswered ? run.jobId : undefined);
+  const ids = run.failed.map((job) => job.jobId), again: string[] = [];
+  let place = Date.now(); // a fresh id for every new attempt, after the ones already there
+  checking.add(run.runId);
+  try {
+    for (const id of ids) {
+      if (!sending.has(id)) { again.push(`${run.runId}.${(place += 1)}`); continue; }
+      if (await foundOnServer(id)) sending.delete(id);
+      else again.push(id);
+    }
+  } catch { notify("Can't reach the image server to check whether this already ran. Nothing was sent."); return; }
+  finally { checking.delete(run.runId); }
+  const replaced = ids.filter((id) => !sending.has(id) && state.jobs[id]?.status !== "queued" && state.jobs[id]?.status !== "running");
+  set({ jobs: without(state.jobs, replaced), dismissed: [...state.dismissed, ...replaced] });
+  if (again.length) await sendAll(meta, again);
 }
 
 export function dismiss(run: Run): void {
-  const { [run.jobId]: _job, ...jobs } = state.jobs;
-  set({ jobs, dismissed: [...state.dismissed, run.jobId] });
+  const ids = run.failed.map((job) => job.jobId);
+  set({ jobs: without(state.jobs, ids), dismissed: [...state.dismissed, ...ids] });
 }
 
 export async function cancel(run: Run): Promise<void> {
-  try { await client.media.cancel(run.jobId); } catch (error) { notify("Could not cancel: " + reason(error)); }
+  try { await Promise.all(run.active.map((job) => client.media.cancel(job.jobId))); } catch (error) { notify("Could not cancel: " + reason(error)); }
 }
 
 /* ---------- results ---------- */
-const filters = () => ({ kind: "image" as const, ...(state.query ? { q: state.query } : {}), ...(state.starredOnly ? { favorite: true } : {}), ...(state.gigId ? { folderId: state.gigId } : {}) });
+const filters = () => ({ kind: "image" as const, ...(state.query ? { q: state.query } : {}), ...(state.starredOnly ? { favorite: true } : {}), ...(state.gigId ? { folderId: state.gigId } : {}), ...(state.until ? { untilMs: new Date(state.until + "T23:59:59.999").getTime() } : {}) });
 let listing = 0;
 
 function merge(a: readonly HistoryItem[], b: readonly HistoryItem[]): HistoryItem[] {
@@ -295,13 +204,21 @@ function merge(a: readonly HistoryItem[], b: readonly HistoryItem[]): HistoryIte
   return [...all.values()].sort((x, y) => y.createdAt.localeCompare(x.createdAt) || x.historyId.localeCompare(y.historyId));
 }
 
-/** First page for the current filters. */
-export async function refresh(): Promise<void> {
+/** Counts images per run, so the monthly total only includes what was really made. */
+function counted(items: readonly HistoryItem[]): Partial<State> {
+  const made = new Map<string, number>();
+  for (const item of items) made.set(runIdOf(item.jobId), (made.get(runIdOf(item.jobId)) ?? 0) + 1);
+  const changed = [...made].filter(([id, n]) => state.metas[id] && (state.metas[id].made ?? 0) < n);
+  return changed.length ? { metas: { ...state.metas, ...Object.fromEntries(changed.map(([id, n]) => [id, { ...state.metas[id]!, made: n }])) } } : {};
+}
+
+/** First page for the current filters. With keep, it is added to what is already shown. */
+export async function refresh(keep = false): Promise<void> {
   const mine = (listing += 1);
   set({ loading: true });
   try {
     const page = await client.history.list({ ...filters(), limit: PAGE });
-    if (mine === listing) set({ items: merge([], page.items), cursor: page.nextCursor, loading: false, offline: false, ready: true });
+    if (mine === listing) set({ items: merge(keep ? state.items : [], page.items), ...(keep ? {} : { cursor: page.nextCursor }), loading: false, offline: false, ready: true, ...counted(page.items) });
   } catch { if (mine === listing) set({ loading: false, offline: true, ready: true }); }
 }
 
@@ -317,7 +234,7 @@ export async function more(): Promise<void> {
 
 /** A finished job's files: put them in the gig the run was started in, then show them. */
 async function collect(jobId: string): Promise<void> {
-  const meta = state.metas[jobId];
+  const meta = state.metas[runIdOf(jobId)], job = state.jobs[jobId];
   for (let attempt = 0; attempt < 6; attempt += 1) {
     try {
       const page = await client.history.list({ kind: "image", limit: PAGE });
@@ -328,9 +245,10 @@ async function collect(jobId: string): Promise<void> {
           await Promise.all(mine.map((item) => client.folders.file(item, gigId).catch(() => notify("Saved, but could not file it in the gig"))));
           mine = mine.map((item) => ({ ...item, folderId: gigId }));
         }
-        const { [jobId]: _done, ...jobs } = state.jobs;
-        const fits = (!state.gigId || state.gigId === gigId) && !state.starredOnly && !state.query;
-        set({ jobs, ...(fits ? { items: merge(state.items, mine) } : {}) });
+        const fits = (!state.gigId || state.gigId === gigId) && !state.starredOnly && !state.query && !state.until;
+        set({ jobs: without(state.jobs, [jobId]), noCredit: false, ...(fits ? { items: merge(state.items, mine) } : {}), ...counted(page.items) });
+        if (meta && job) learnWait(meta, (Date.now() - new Date(job.createdAt).getTime()) / 1000);
+        void reportSaveError();
         return;
       }
     } catch { /* try again below */ }
@@ -340,9 +258,22 @@ async function collect(jobId: string): Promise<void> {
   await refresh();
 }
 
+function learnWait(meta: RunMeta, seconds: number): void {
+  const key = waitKey(meta);
+  if (seconds > 0 && seconds < 1800) set({ waits: { ...state.waits, [key]: [...(state.waits[key] ?? []), Math.round(seconds * 10) / 10].slice(-9) } });
+}
+
+/** The server copies finished images to the chosen folder by itself; this only says when that went wrong. */
+let saidSaveError = "";
+async function reportSaveError(): Promise<void> {
+  const { saveError } = await localSettings().catch(() => ({ saveError: null }));
+  if (saveError && saveError !== saidSaveError) notify("Could not copy images to your folder: " + saveError);
+  saidSaveError = saveError ?? "";
+}
+
 const collecting = new Set<string>();
 function onJob(job: Job): void {
-  if (!state.metas[job.jobId] && !state.jobs[job.jobId]) return; // started from another UI
+  if (!state.metas[runIdOf(job.jobId)] && !state.jobs[job.jobId]) return; // started from another UI
   if (job.status === "succeeded") {
     if (collecting.has(job.jobId)) return;
     collecting.add(job.jobId);
@@ -350,7 +281,9 @@ function onJob(job: Job): void {
     return;
   }
   if (state.dismissed.includes(job.jobId)) return;
-  set({ jobs: { ...state.jobs, [job.jobId]: job } });
+  // The time on a job seen through events is when it was first seen, so keep our own.
+  const createdAt = state.jobs[job.jobId]?.createdAt ?? job.createdAt;
+  set({ jobs: { ...state.jobs, [job.jobId]: { ...job, createdAt } }, ...(outOfCredit(job.error?.message) ? { noCredit: true } : {}) });
 }
 
 async function syncJobs(): Promise<void> {
@@ -366,6 +299,7 @@ async function syncJobs(): Promise<void> {
 export async function toggleStar(item: HistoryItem): Promise<void> {
   const put = (favorite: boolean) => set({ items: state.items.map((i) => (i.historyId === item.historyId ? { ...i, favorite } : i)) });
   const want = !item.favorite;
+  views.clear();
   put(want);
   try { await client.history.favorite(item.historyId, want); } catch (error) { put(!want); notify("Could not save the star: " + reason(error)); }
 }
@@ -374,13 +308,13 @@ export async function toggleStar(item: HistoryItem): Promise<void> {
  * The server moves a deleted file to the system Trash and cannot bring it back, so the delete is only sent once
  * Undo is no longer offered, or when the window closes.
  */
-const UNDO_MS = 8000;
 const deleting = new Map<string, { item: HistoryItem; timer: ReturnType<typeof setTimeout> }>();
 const historyPath = (id: string): string => "/api/history/" + encodeURIComponent(id);
 
 export function remove(item: HistoryItem): void {
   const id = item.historyId;
   if (deleting.has(id)) return;
+  views.clear();
   deleting.set(id, { item, timer: setTimeout(() => void sendDelete(id), UNDO_MS) });
   set({ items: state.items.filter((i) => i.historyId !== id), viewing: null });
   notify("Image moved to Trash", () => undelete(id));
@@ -403,10 +337,14 @@ function flushDeletes(): void {
   for (const [id, { timer }] of deleting) { clearTimeout(timer); void fetch(historyPath(id), { method: "DELETE", keepalive: true }).catch(() => undefined); }
 }
 
-export async function copyImage(item: HistoryItem): Promise<void> {
+export async function copyText(text: string): Promise<void> {
+  try { await navigator.clipboard.writeText(text); notify("Prompt copied"); } catch (error) { notify("Could not copy it: " + reason(error)); }
+}
+
+export async function copyImage(url: string): Promise<void> {
   try {
     const png = (async () => {
-      const bitmap = await createImageBitmap(await (await fetch(item.url)).blob());
+      const bitmap = await createImageBitmap(await (await fetch(url)).blob());
       const canvas = Object.assign(document.createElement("canvas"), { width: bitmap.width, height: bitmap.height });
       canvas.getContext("2d")!.drawImage(bitmap, 0, 0);
       return new Promise<Blob>((ok, no) => canvas.toBlob((blob) => (blob ? ok(blob) : no(new Error("empty image"))), "image/png"));
@@ -416,34 +354,54 @@ export async function copyImage(item: HistoryItem): Promise<void> {
   } catch (error) { notify("Could not copy it: " + reason(error)); }
 }
 
-/** Groups saved files and live jobs into runs, newest first. */
-export function runsOf(s: Pick<State, "items" | "jobs" | "metas" | "gigId" | "query" | "starredOnly">): Run[] {
-  const runs = new Map<string, Run>();
-  for (const item of s.items) {
-    const run = runs.get(item.jobId);
-    if (run) { run.items.push(item); continue; }
-    const meta = s.metas[item.jobId];
-    runs.set(item.jobId, { jobId: item.jobId, createdAt: meta?.createdAt ?? item.createdAt, status: "done", items: [item], prompt: item.prompt ?? "", model: item.model, ...(meta ? { meta } : {}) });
-  }
-  if (!s.query && !s.starredOnly) {
-    for (const job of Object.values(s.jobs)) {
-      const meta = s.metas[job.jobId];
-      if (runs.has(job.jobId) || (s.gigId && meta?.gigId !== s.gigId)) continue;
-      const status = job.status === "failed" ? "failed" : job.status === "canceled" ? "canceled" : "working";
-      runs.set(job.jobId, { jobId: job.jobId, createdAt: meta?.createdAt ?? job.createdAt, status, items: [], prompt: "prompt" in job.request ? job.request.prompt ?? "" : "", model: job.target, ...(meta ? { meta } : {}), ...(job.error ? { error: job.error.message } : {}) });
-    }
-  }
-  return [...runs.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+/** Once per image: Eagle would keep a second copy. */
+export async function sendToEagle(item: HistoryItem, run: Run): Promise<void> {
+  if (state.inEagle.includes(item.historyId)) { notify("Already in Eagle"); return; }
+  const { meta } = run, model = modelById(meta?.model ?? run.model).name;
+  const prompt = meta ? readable(meta.template, meta.refs) : run.prompt;
+  const gig = state.gigs.find((g) => g.id === (item.folderId ?? meta?.gigId))?.name;
+  const facts = meta ? [model, meta.ratio, meta.resolution, ...(modelById(meta.model).efforts.length ? [meta.effort] : []), ...(meta.price === null ? [] : [usd(meta.price / meta.count)])] : [model];
+  set({ inEagle: [...state.inEagle, item.historyId] });
+  try { await addToEagle(item, prompt.slice(0, 100), [model, ...(gig ? [gig] : [])], prompt + "\n\n" + facts.join(" · ")); notify("Sent to Eagle"); } catch (error) { set({ inEagle: state.inEagle.filter((id) => id !== item.historyId) }); notify(reason(error)); }
 }
 
 /* ---------- gigs, filters, settings ---------- */
-export function setFilter(patch: Partial<Pick<State, "query" | "starredOnly" | "gigId">>): void { set({ ...patch, items: [], cursor: null }); void refresh(); }
+/** What each gig showed when it was left, so going back does not start from the top. Kept until the page closes. */
+const views = new Map<string, { items: HistoryItem[]; cursor: string | null; y: number }>();
+const TABS = 3;
+
+export function setFilter(patch: Partial<Pick<State, "query" | "starredOnly" | "until">>): void { set({ ...patch, items: [], cursor: null }); window.scrollTo(0, 0); void refresh(); }
+
+export function openGig(gigId: string | null): void {
+  if (gigId === state.gigId) return;
+  const plain = !state.query && !state.starredOnly && !state.until;
+  if (plain) views.set(here(), { items: state.items, cursor: state.cursor, y: window.scrollY });
+  drafts[here()] = state.draft;
+  save("drafts", drafts);
+  const draft = draftOf(gigId ?? ALL), view = plain ? views.get(gigId ?? ALL) : undefined;
+  const tabs = gigId && !state.tabs.includes(gigId) ? [...state.tabs, gigId].slice(-TABS) : state.tabs;
+  set({ gigId, draft, tabs, items: view?.items ?? [], cursor: view?.cursor ?? null });
+  requestAnimationFrame(() => window.scrollTo(0, view?.y ?? 0));
+  void refresh(view !== undefined);
+}
+
 export async function createGig(name: string): Promise<void> {
   try {
     const gig = await client.folders.create(name.trim());
     set({ gigs: [...state.gigs, gig].sort((a, b) => a.name.localeCompare(b.name)) });
-    setFilter({ gigId: gig.id });
+    drafts[gig.id] = state.draft; // what is being written comes along
+    openGig(gig.id);
   } catch (error) { notify("Could not create the gig: " + reason(error)); }
+}
+
+export async function moveRun(run: Run, gigId: string | null): Promise<void> {
+  const ids = new Set(run.items.map((item) => item.historyId));
+  try { await Promise.all(run.items.map((item) => client.folders.file(item, gigId))); } catch (error) { notify("Could not move it: " + reason(error)); return; }
+  views.clear();
+  const items = state.items.map((item) => (ids.has(item.historyId) ? { ...item, folderId: gigId } : item));
+  const meta = state.metas[run.runId];
+  set({ items: state.gigId && state.gigId !== gigId ? items.filter((item) => !ids.has(item.historyId)) : items, ...(meta ? { metas: { ...state.metas, [run.runId]: { ...meta, gigId } } } : {}) });
+  notify(gigId ? "Moved to " + (state.gigs.find((gig) => gig.id === gigId)?.name ?? "the gig") : "Taken out of its gig");
 }
 export const editSettings = (patch: Partial<Settings>): void => set({ settings: { ...state.settings, ...patch } });
 
@@ -458,8 +416,9 @@ export function start(): void {
   window.addEventListener("pagehide", flushDeletes);
   void checkKey();
   void client.folders.list().then((gigs) => {
-    set({ gigs });
-    if (state.gigId && !gigs.some((gig) => gig.id === state.gigId)) setFilter({ gigId: null });
+    const known = (id: string) => gigs.some((gig) => gig.id === id);
+    set({ gigs, tabs: state.tabs.filter(known) });
+    if (state.gigId && !known(state.gigId)) openGig(null);
   }, () => undefined);
   void refresh().then(syncJobs);
   void client.events.follow({

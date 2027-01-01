@@ -1,10 +1,11 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 
 const LOG = join(process.env.MINI_TEST_DIR!, "fal.log");
 const sent = (): Record<string, unknown>[] => (existsSync(LOG) ? readFileSync(LOG, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line)) : []);
-const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFElEQVR4nGP8z8DAwMDAxMDAwMAAAA0GAQOa6fKfAAAAAElFTkSuQmCC", "base64");
+const eagle = (): Record<string, unknown>[] => { const log = join(process.env.MINI_TEST_DIR!, "eagle.log"); return existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line)) : []; };
+const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEklEQVQImWPY6mG11cOKAUIBACP+BN2wdi/7AAAAAElFTkSuQmCC", "base64");
 
 const prompt = (page: Page) => page.getByRole("textbox", { name: "Prompt", exact: true });
 const go = (page: Page) => page.getByRole("button", { name: "Generate", exact: true });
@@ -22,7 +23,10 @@ test("opens as the default screen and generates straight away", async ({ page })
   await expect(page.getByLabel("Generating")).toHaveCount(4);
   await expect(run(page, "lighthouse").getByRole("button", { name: "View image" })).toHaveCount(4, { timeout: 20_000 });
   const request = sent().at(-1)!;
-  expect(request).toMatchObject({ endpoint: "bytedance/seedream/v5.5/text-to-image", prompt: "A lighthouse at dawn", num_images: 4 });
+  expect(request).toMatchObject({ endpoint: "bytedance/seedream/v5.5/text-to-image", prompt: "A lighthouse at dawn", num_images: 1 });
+  // One request per image, and fal is told to drop its public copies after an hour.
+  expect(sent().filter((r) => r.prompt === "A lighthouse at dawn")).toHaveLength(4);
+  expect(request.lifetime).toBe('{"expiration_duration_seconds":3600}');
   const { width, height } = request.image_size as { width: number; height: number };
   expect(Math.abs(width / height - 16 / 9)).toBeLessThan(0.03);
   expect(width * height).toBeLessThanOrEqual(2_601_123);
@@ -33,7 +37,7 @@ test("opens as the default screen and generates straight away", async ({ page })
 test("in the Mac app the top bar leaves room for the window buttons", async ({ page }) => {
   await page.addInitScript(() => { Object.assign(window, { ima2Desktop: { platform: "darwin" } }); });
   await open(page);
-  expect((await page.getByRole("button", { name: "Gig", exact: true }).boundingBox())!.x).toBeGreaterThanOrEqual(80);
+  expect((await page.getByRole("tab", { name: "All images" }).boundingBox())!.x).toBeGreaterThanOrEqual(74);
 });
 
 test("the panel minimises and never loses the draft", async ({ page }) => {
@@ -155,13 +159,14 @@ test("asks above the limit, shows real errors, and retries only on a click", asy
   await page.getByRole("alertdialog").getByRole("button", { name: "Generate", exact: true }).click();
   const failed = run(page, "[fail] odd");
   await expect(failed.getByRole("alert")).toContainText(/flagged|content/i, { timeout: 20_000 });
-  await page.waitForTimeout(2500);
-  expect(sent()).toHaveLength(before + 1);
+  await expect(failed.getByLabel("Generating")).toHaveCount(0);
+  await page.waitForTimeout(1500);
+  expect(sent()).toHaveLength(before + 4);
   await failed.getByRole("button", { name: "Retry" }).click();
   await expect(failed.getByText(/above your \$0\.02 limit/)).toBeVisible();
-  expect(sent()).toHaveLength(before + 1);
+  expect(sent()).toHaveLength(before + 4);
   await failed.getByRole("button", { name: "Retry anyway" }).click();
-  await expect.poll(() => sent().length).toBe(before + 2);
+  await expect.poll(() => sent().length).toBe(before + 8);
   await expect(page.getByRole("article").filter({ hasText: "[fail] odd" })).toHaveCount(1);
 });
 
@@ -228,7 +233,7 @@ test("a lost answer never leads to a second paid run", async ({ page }) => {
   await go(page).dblclick();
   const lost = run(page, "Lost reply kite");
   await expect(lost.getByRole("alert")).toBeVisible();
-  await expect.poll(() => sent().length).toBe(before + 1);
+  await expect.poll(() => sent().length).toBe(before + 4);
   await page.waitForTimeout(3000);
   await page.route("**/api/media/jobs*", (route) => route.abort());
   await lost.getByRole("button", { name: "Retry" }).click();
@@ -236,5 +241,114 @@ test("a lost answer never leads to a second paid run", async ({ page }) => {
   await page.unroute("**/api/media/jobs*");
   await lost.getByRole("button", { name: "Retry" }).click();
   await expect(lost.getByRole("button", { name: "View image" })).toHaveCount(4);
-  expect(sent()).toHaveLength(before + 1);
+  expect(sent()).toHaveLength(before + 4);
+});
+
+test("one failed image leaves the others, and only it is retried", async ({ page }) => {
+  await open(page);
+  await write(page, "Four kites [one fails]");
+  const before = sent().length;
+  await page.getByRole("button", { name: "Starred only" }).focus(); // the shortcut works from anywhere
+  await page.keyboard.press("ControlOrMeta+Enter");
+  const kites = run(page, "Four kites");
+  await expect(kites.getByText(/(Queued|Generating) · \d+s$/).first()).toBeVisible();
+  await expect(kites.getByRole("alert")).toContainText("1 of 4 not made", { timeout: 20_000 });
+  await expect(kites.getByRole("button", { name: "View image" })).toHaveCount(3);
+  await kites.getByRole("button", { name: "Retry" }).click();
+  await expect(kites.getByText(/\d+s of about \d+s/)).toBeVisible(); // learned from the three that worked
+  await expect(kites.getByRole("button", { name: "View image" })).toHaveCount(4, { timeout: 20_000 });
+  await expect(kites.getByRole("alert")).toHaveCount(0);
+  expect(sent()).toHaveLength(before + 5);
+});
+
+test("an empty balance shows where to top up, until a run works again", async ({ page }) => {
+  await open(page);
+  await write(page, "No money [broke]");
+  await go(page).click();
+  const peek = page.locator(".peek").filter({ hasText: "Your fal balance is empty" });
+  await expect(peek.getByRole("link", { name: "Top up" })).toHaveAttribute("href", "https://fal.ai/dashboard/billing");
+  await page.reload();
+  await expect(peek).toBeVisible();
+  await write(page, "Paid again");
+  await go(page).click();
+  await expect(run(page, "Paid again").getByRole("button", { name: "View image" })).toHaveCount(4, { timeout: 20_000 });
+  await expect(peek).toHaveCount(0);
+});
+
+test("each gig keeps its own draft, and a run can move into a gig", async ({ page }) => {
+  await open(page);
+  await write(page, "Draft in all images");
+  await page.getByRole("button", { name: "Gig", exact: true }).click();
+  await page.getByPlaceholder("New gig").fill("Posters");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("tab", { name: "Posters" })).toHaveAttribute("aria-selected", "true");
+  await expect(prompt(page)).toHaveText("Draft in all images"); // comes along to a new gig
+  await write(page, "Poster idea");
+  await page.getByRole("tab", { name: "All images" }).click();
+  await expect(prompt(page)).toHaveText("Draft in all images");
+  await page.reload();
+  await page.getByRole("tab", { name: "Posters" }).click();
+  await expect(prompt(page)).toHaveText("Poster idea");
+  await page.getByRole("tab", { name: "All images" }).click();
+  await run(page, "Paid again").getByRole("button", { name: "Move to gig" }).click();
+  await run(page, "Paid again").getByRole("radio", { name: "Posters" }).click();
+  await expect(page.getByText("Moved to Posters")).toBeVisible();
+  await page.getByRole("tab", { name: "Posters" }).click();
+  await expect(run(page, "Paid again").getByRole("button", { name: "View image" })).toHaveCount(4);
+  await expect(page.getByRole("article")).toHaveCount(1);
+});
+
+test("going back to a date, and the message when runs go on out of sight", async ({ page }) => {
+  await open(page);
+  await page.getByRole("tab", { name: "All images" }).click();
+  await page.getByRole("button", { name: "Go to date" }).click();
+  await page.getByRole("radio", { name: "A month ago" }).click();
+  await expect(page.getByText("Nothing that far back.")).toBeVisible();
+  await page.getByRole("button", { name: /and earlier/ }).click();
+  await expect(run(page, "Paid again")).toBeVisible();
+  await page.evaluate(() => window.scrollTo(0, 900));
+  await page.keyboard.press("/");
+  await write(page, "Out of sight");
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await page.getByRole("button", { name: "4 generations in progress" }).click();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+  await expect(run(page, "Out of sight").getByRole("button", { name: "View image" })).toHaveCount(4, { timeout: 20_000 });
+});
+
+test("click to copy, copies in a folder, and Eagle", async ({ page }) => {
+  await open(page);
+  await page.locator("input[type=file]").setInputFiles([{ name: "coat.png", mimeType: "image/png", buffer: PNG }]);
+  await expect(page.locator(".ref")).toHaveCount(1);
+  const folder = join(process.env.MINI_TEST_DIR!, "copies");
+  const field = page.getByLabel("Also save new images to");
+  await page.getByRole("button", { name: "Settings" }).click();
+  await field.fill(folder);
+  await field.press("Enter");
+  await expect(page.getByText("That folder does not exist")).toBeVisible();
+  mkdirSync(folder);
+  await field.press("Enter");
+  await expect(page.getByRole("button", { name: "Turn off" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await write(page, "Saved twice: here/there @im");
+  await page.keyboard.press("Enter");
+  await go(page).click();
+  await expect(run(page, "Saved twice").getByRole("button", { name: "View image" })).toHaveCount(4, { timeout: 20_000 });
+  await expect.poll(() => readdirSync(folder).filter((name) => / Saved twice here there Figure 1 .*\.png$/.test(name)).length).toBe(4);
+
+  const made = run(page, "Saved twice");
+  await made.getByRole("button", { name: /^Saved twice/ }).click();
+  await expect(page.getByText("Prompt copied")).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("Saved twice: here/there @image1");
+  await made.getByRole("button", { name: "Copy image image1" }).click();
+  await expect(page.getByText("Image copied")).toBeVisible();
+  expect(await page.evaluate(async () => (await navigator.clipboard.read())[0]!.types)).toContain("image/png");
+
+  const tile = made.locator(".tile").first();
+  await tile.hover();
+  await tile.getByRole("button", { name: "Send to Eagle" }).click();
+  await expect(page.getByText("Sent to Eagle")).toBeVisible();
+  await expect(tile.getByRole("button", { name: "Send to Eagle" })).toBeDisabled();
+  expect(eagle()).toHaveLength(1);
+  expect(eagle()[0]).toMatchObject({ name: "Saved twice: here/there @image1", tags: ["Seedream 5.5"], annotation: expect.stringContaining("$0.042") });
+  expect(existsSync(String(eagle()[0]!.path))).toBe(true);
 });

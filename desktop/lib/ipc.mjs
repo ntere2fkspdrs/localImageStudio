@@ -1,4 +1,4 @@
-import { BrowserWindow, app, ipcMain, shell } from "electron";
+import { BrowserWindow, app, dialog, ipcMain, shell } from "electron";
 import { isLocalServerUrl } from "./window-open.mjs";
 
 /**
@@ -42,6 +42,13 @@ export function registerIpc({ settingsStore, supervisor, actions, info }) {
   handle("desktop:server:use-bundled", () => actions.useBundledServer());
   handle("desktop:open-app", () => actions.openApp());
   handle("desktop:open-settings", () => actions.openSettings(), { allowServed: true });
+  // The person picks the folder in the system dialog; the page only learns which one.
+  handle("desktop:choose-folder", async (e) => {
+    const options = { properties: ["openDirectory", "createDirectory"] };
+    const parent = BrowserWindow.fromWebContents(e.sender);
+    const answer = parent ? await dialog.showOpenDialog(parent, options) : await dialog.showOpenDialog(options);
+    return answer.canceled ? null : answer.filePaths[0] ?? null;
+  }, { allowServed: true });
   handle("desktop:open-in-browser", () => actions.openInBrowser());
   handle("desktop:open-generated", () => actions.openGenerated());
   handle("desktop:open-logs", () => actions.openLogs());

@@ -171,12 +171,17 @@ cmd_run() {
   take_lock
   local remote built changes count answer problem
 
-  if ! git -C "$SRC" fetch --quiet origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH" 2>>"$LOG"; then
+  if ! problem="$(git -C "$SRC" fetch --quiet origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH" 2>&1)"; then
+    echo "$problem" >> "$LOG"
     if open_app; then
       notify "Could not check GitHub. Opened the version you have."
       return 0
     fi
-    dialog "Could not reach the repo, and there is no build yet. For a private repo, run 'gh auth login' and 'gh auth setup-git' in Terminal first." "OK" "Close" >/dev/null
+    dialog "Could not get branch $BRANCH from $REPO, and there is no build yet.
+
+$problem
+
+For a private repo, run 'gh auth login' and 'gh auth setup-git' in Terminal first." "OK" "Close" >/dev/null
     return 1
   fi
 
@@ -240,7 +245,10 @@ cmd_rollback() {
 }
 
 connect() { # repo, branch
-  local repo="$1" branch="$2"
+  local repo="$1" branch="$2" found
+  # Ask before saving anything: a mistyped branch would otherwise look like a network problem later.
+  found="$(git ls-remote --heads "$repo" "refs/heads/$branch" 2>&1)" || { say_line "Could not reach $repo: $found"; return 1; }
+  if [ -z "$found" ]; then say_line "There is no branch called \"$branch\" in $repo."; return 1; fi
   mkdir -p "$BASE" || return 1
   if [ -d "$SRC/.git" ]; then
     git -C "$SRC" remote set-url origin "$repo" || return 1

@@ -1,11 +1,13 @@
 /** The generation panel: every control for a run, over the results. Minimises to a slim bar. */
 import { useEffect, useRef, useState, type DragEvent } from "react";
-import { ArrowUp, ChevronDown, Gauge, ImagePlus, Layers, Loader2, Maximize2, Sparkles, X } from "lucide-react";
+import { ArrowUp, ChevronDown, Copy, Gauge, ImagePlus, Layers, Loader2, Maximize2, Sparkles, X } from "lucide-react";
 import { Choice, Menu } from "./Menu.tsx";
 import { PromptBox, type PromptHandle } from "./PromptBox.tsx";
 import { MODELS, RATIOS, RESOLUTIONS, modelById, sizeFor, usd } from "./models.ts";
 import { readable } from "./prompt.ts";
-import { addFiles, costQuestion, draftPrice, draftProblem, editDraft, editSettings, generate, getState, minimisePanel, notify, openPanel, removeRef, renameRef, useAsReference, useStudio } from "./store.ts";
+import { getState, notify, useStudio } from "./core.ts";
+import { runIdOf } from "./runs.ts";
+import { addFiles, copyImage, costQuestion, draftPrice, draftProblem, editDraft, editSettings, generate, minimisePanel, openPanel, removeRef, renameRef, useAsReference } from "./store.ts";
 
 export const DRAG_RESULT = "application/x-studio-result";
 export const EFFORT: Record<string, string> = { low: "Low", medium: "Medium", high: "High", xhigh: "Extra high", max: "Max" };
@@ -25,9 +27,14 @@ export function Panel() {
   return keyReady === false ? null : open ? <Open /> : <Bar />;
 }
 
+/** Images being made right now, in every gig. */
+export function useMaking(): number {
+  const jobs = useStudio((s) => s.jobs), metas = useStudio((s) => s.metas);
+  return Object.values(jobs).filter((job) => job.status === "queued" || job.status === "running").reduce((sum, job) => sum + (metas[runIdOf(job.jobId)]?.each ?? metas[job.jobId]?.count ?? 1), 0);
+}
+
 function Bar() {
-  const draft = useStudio((s) => s.draft), jobs = useStudio((s) => s.jobs), metas = useStudio((s) => s.metas);
-  const making = Object.values(jobs).filter((job) => job.status === "queued" || job.status === "running").reduce((sum, job) => sum + (metas[job.jobId]?.count ?? 1), 0);
+  const draft = useStudio((s) => s.draft), making = useMaking();
   return (
     <button type="button" className="bar" aria-label="Open the generation panel" title="Open (press /)" onClick={openPanel} onDragEnter={(e) => { if (wanted(e)) openPanel(); }}>
       <span className="bar-text">{readable(draft.template, draft.refs) || "Describe your image"}</span>
@@ -57,6 +64,18 @@ function Open() {
     void generate();
   };
 
+  // Anywhere on the page, not just in the prompt, which handles the same keys itself.
+  useEffect(() => {
+    const keys = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey) || event.defaultPrevented || event.repeat || question || getState().viewing) return;
+      if (event.target instanceof Element && event.target.closest(".menu")) return;
+      event.preventDefault();
+      submit();
+    };
+    window.addEventListener("keydown", keys);
+    return () => window.removeEventListener("keydown", keys);
+  });
+
   return (
     <section className={over ? "panel over" : "panel"} aria-label="Generate images"
       onDragOver={(e) => { if (wanted(e)) { e.preventDefault(); setOver(true); } }}
@@ -69,6 +88,7 @@ function Open() {
             <figure key={ref.id} className={hovered === ref.id ? "ref lit" : "ref"} onPointerEnter={() => setHovered(ref.id)} onPointerLeave={() => setHovered(null)}>
               <button type="button" className="ref-image" title={"Tag @" + ref.name + " in the prompt"} aria-label={"Tag " + ref.name} onPointerDown={(e) => e.preventDefault()} onClick={() => prompt.current?.insert(ref)}><img src={ref.url} alt="" /></button>
               <button type="button" className="ref-remove" aria-label={"Remove " + ref.name} onClick={() => { setHovered(null); removeRef(ref.id); }}><X size={12} /></button>
+              <button type="button" className="ref-copy" aria-label={"Copy " + ref.name} title="Copy image" onClick={() => void copyImage(ref.url)}><Copy size={11} /></button>
               <RefName key={ref.name} name={ref.name} onRename={(name) => renameRef(ref.id, name)} />
             </figure>
           ))}
@@ -85,7 +105,7 @@ function Open() {
       <PromptBox handle={prompt} value={draft.template} refs={draft.refs} hovered={hovered} onHover={setHovered} onSubmit={submit} onChange={(template) => editDraft({ template })} />
 
       {question && (
-        <div className="confirm" role="alertdialog" aria-label="Confirm cost">
+        <div className="confirm" role="alertdialog" aria-label="Confirm cost" onKeyDown={(e) => { if (e.key === "Enter" && e.repeat) e.preventDefault(); /* keys still held from Generate */ }}>
           <p>{question}</p>
           <div>
             {price === null && <button type="button" className="text-button" onClick={() => { editSettings({ skipUnknownPrice: true }); setAsking(false); void generate(); }}>Generate and don't ask again</button>}
