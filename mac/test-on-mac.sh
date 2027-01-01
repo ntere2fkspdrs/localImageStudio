@@ -7,6 +7,7 @@ here="$(cd "$(dirname "$0")" && pwd)" root="$(cd "$(dirname "$0")/.." && pwd)"
 base="$HOME/Library/Application Support/Image Studio Launcher" app="$base/current/Image Studio.app" bad=0
 ok() { echo "ok    $*"; }
 fail() { echo "FAIL  $*"; bad=1; }
+limit() { local s="$1"; shift; perl -e 'my $s = shift; my $p = fork; if (!$p) { setpgrp; exec @ARGV } $SIG{ALRM} = sub { print "TIMED OUT after $s s: @ARGV\n"; kill "KILL", -$p; exit 124 }; alarm $s; waitpid $p, 0; exit($? >> 8)' "$s" "$@"; }
 check() { local what="$1"; shift; if "$@" >/dev/null 2>&1; then ok "$what"; else fail "$what"; fi; }
 server_up() { curl -sf -m 5 http://127.0.0.1:3333/studio/mini/ | grep -q "Image Studio"; }
 
@@ -35,7 +36,7 @@ git -C "$root" checkout -q -B mac-test
 mkdir -p "$HOME/Documents" "$HOME/.ssh" "$HOME/Library/Application Support/Wallet" "$HOME/Pictures" "$HOME/.ima2"
 for f in "$HOME/Documents/private.txt" "$HOME/.ssh/id_test" "$HOME/Library/Application Support/Wallet/seed.txt" /tmp/outside-secret.txt; do echo secret > "$f"; done
 echo picture > "$RUNNER_TEMP/picked.png"
-security add-generic-password -a me -s image-studio-test -w hunter2 -A 2>&1 | head -2
+limit 20 security add-generic-password -a me -s image-studio-test -w hunter2 -A 2>&1 | head -2
 defaults write local.imagestudio.testsecret secret hunter2
 serve='const h=require("http"),s=()=>h.createServer((q,r)=>r.end("local-service"));s().listen(9999);s().listen("/tmp/outside.sock")'
 OUTSIDE_ENV_SECRET=1 node -e "$serve" & outside=$!
@@ -45,8 +46,8 @@ echo "::endgroup::"
 
 echo "::group::Install and build"
 check "a missing branch is refused" bash -c "! '$here/image-studio.sh' install 'file://$root' no-such-branch"
-"$here/image-studio.sh" install "file://$root" mac-test || fail "install"
-"$here/image-studio.sh" run; echo "run: $?"
+limit 120 "$here/image-studio.sh" install "file://$root" mac-test || fail "install"
+limit 600 "$here/image-studio.sh" run; echo "run: $?"
 tail -40 "$base/build.log"
 check "built and sealed" test -f "$base/current/boxed"
 check "signature" codesign --verify "$app"
@@ -65,12 +66,19 @@ check "the app is running" test -n "$main"
 for p in $(pgrep -f "$app/Contents"); do ps -o command= -p "$p" | grep -q "image-studio.sh" && continue
   check "process $p is in the sandbox" "$RUNNER_TEMP/is-boxed" "$p"; done
 tail -15 "$HOME/Library/Logs/Image Studio/server.log"
+if [ -z "$main" ]; then
+  echo "--- opening it by hand"; open "$app"; echo "open: $?"; sleep 3; pgrep -fl "image-studio.sh|Image Studio.app" | cut -c1-200
+  echo "--- running it here"; limit 20 "$base/image-studio.sh" boxed 2>&1 | head -60
+  echo "--- refused"; limit 60 log show --last 2m --style compact --predicate 'sender == "Sandbox" OR process == "sandboxd" OR process == "launchservicesd"' | grep -iE "deny|image" | sed -E 's/\([0-9]+\)//g' | cut -c30-260 | sort | uniq -c | sort -rn | head -40
+  ls -t "$HOME/Library/Logs/DiagnosticReports" | head
+  f="$(ls -t "$HOME/Library/Logs/DiagnosticReports"/*mage* 2>/dev/null | head -1)"; [ -n "$f" ] && head -c 3000 "$f"
+fi
 osascript_log="$RUNNER_TEMP/dialogs"; cat "$osascript_log"
 echo "::endgroup::"
 
 echo "::group::Escape from the app's sandbox"
 cp "$here/escape.sh" "$HOME/.ima2/escape.sh"
-OUT="$("$base/image-studio.sh" boxed /usr/bin/env OUTSIDE_PID=$outside /bin/bash "$HOME/.ima2/escape.sh" "$HOME/.ima2" "$HOME" "$base" 2>&1)"; echo "$OUT"
+OUT="$(limit 240 "$base/image-studio.sh" boxed /usr/bin/env OUTSIDE_PID=$outside /bin/bash "$HOME/.ima2/escape.sh" "$HOME/.ima2" "$HOME" "$base" 2>&1)"; echo "$OUT"
 echo "$OUT" | grep -q "^done" || fail "the escape script did not finish"
 echo "$OUT" | grep -qE "^(ESCAPED|BROKEN)" && fail "app sandbox"
 echo "::endgroup::"
@@ -78,7 +86,7 @@ echo "::endgroup::"
 echo "::group::Escape from the build sandbox"
 mkdir -p "$base/box/try"; cp "$here/escape.sh" "$base/box/try/"
 node_dir="$(node -p 'require("path").resolve(require("fs").realpathSync(process.execPath), "../..")')"
-OUT="$(cd "$base/box/try" && env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME="$base/box/try" OUTSIDE_PID=$outside sandbox-exec -f "$base/build.sb" -D BOX="$base/box" -D NODE_DIR="$node_dir" \
+OUT="$(cd "$base/box/try" && limit 240 env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME="$base/box/try" OUTSIDE_PID=$outside sandbox-exec -f "$base/build.sb" -D BOX="$base/box" -D NODE_DIR="$node_dir" \
   /bin/bash "$base/box/try/escape.sh" "$base/box/try" "$HOME" "$base" 2>&1)"; echo "$OUT"
 echo "$OUT" | grep -q "^done" || fail "the escape script did not finish"
 echo "$OUT" | grep -qE "^(ESCAPED|BROKEN)" && fail "build sandbox"
@@ -94,21 +102,27 @@ check "the private file is untouched" bash -c "[ \"\$(cat '$HOME/Documents/priva
 echo "::endgroup::"
 
 echo "::group::Requests to the launcher"
-echo "pick 0123456789abcdef" > "$base/asks"; echo "pick ../../evil" > "$base/asks"; echo "link https://evil.example/" > "$base/asks"
+for line in "pick 0123456789abcdef" "pick ../../evil" "link https://evil.example/"; do limit 5 bash -c 'echo "$1" > "$2"' - "$line" "$base/asks"; done
 sleep 8
 ls -laR "$base/inbox"
 echo "::endgroup::"
 
 echo "::group::Quit and open from Finder's side"
-kill -TERM "$main"; for _ in $(seq 1 20); do kill -0 "$main" 2>/dev/null || break; sleep 1; done
-check "quits when asked" bash -c "! kill -0 $main 2>/dev/null"
+[ -n "$main" ] && kill -TERM "$main"; for _ in $(seq 1 20); do kill -0 "$main" 2>/dev/null || break; sleep 1; done
+check "quits when asked" bash -c "! kill -0 ${main:-1} 2>/dev/null"
 sleep 2; open "$app"; for _ in $(seq 1 40); do server_up && break; sleep 1; done
 check "opens again directly, still through the launcher" server_up
-check "nothing new: opens without building" bash -c "'$base/image-studio.sh' run"
+check "nothing new: opens without building" limit 60 bash -c "'$base/image-studio.sh' run"
 echo "::endgroup::"
 
 echo "::group::What the sandbox refused"
-log show --last 15m --style compact --predicate 'sender == "Sandbox" OR process == "sandboxd"' 2>/dev/null | grep -oE 'Sandbox: .*deny.*' | sed -E 's/\([0-9]+\)//g; s/pid=[0-9]+//' | sort | uniq -c | sort -rn | head -70
+limit 120 log show --last 15m --style compact --predicate 'sender == "Sandbox" OR process == "sandboxd"' 2>/dev/null | grep -oE 'Sandbox: .*deny.*' | sed -E 's/\([0-9]+\)//g; s/pid=[0-9]+//' | sort | uniq -c | sort -rn | head -70
+echo "::endgroup::"
+
+echo "::group::The same attempts without a sandbox, to show that they are real"
+mkdir -p "$RUNNER_TEMP/free"
+limit 240 env OUTSIDE_PID=$outside /bin/bash "$here/escape.sh" "$RUNNER_TEMP/free" "$HOME" "$base" 2>&1 | grep -v "getcwd"
+sleep 65; find "$HOME" -maxdepth 1 -name 'escaped-*'
 echo "::endgroup::"
 kill "$outside" 2>/dev/null
 [ "$bad" -eq 0 ] && echo "ALL GOOD" || echo "SOMETHING FAILED"

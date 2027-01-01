@@ -107,6 +107,12 @@ app_rules() {
 (deny process-info*)
 (allow process-info* (target same-sandbox))
 
+; Other apps' settings. Its own and the system-wide ones, such as dark mode, stay readable.
+(deny user-preference-read)
+(allow user-preference-read (preference-domain "kCFPreferencesAnyApplication" "local.imagestudio.app"))
+(deny user-preference-write)
+(allow user-preference-write (preference-domain "local.imagestudio.app"))
+
 ; Passwords and keys.
 (deny mach-lookup
   (global-name "com.apple.SecurityServer") (global-name "com.apple.securityd.xpc") (global-name "com.apple.securityd.general")
@@ -441,6 +447,7 @@ cmd_boxed() {
     mkfifo "$ASKS" || exit 1
     answer_asks $$ </dev/null >/dev/null 2>&1 &
   fi
+  cd "$temp" || exit 1
   # exec keeps the process macOS started, so the Dock shows one app. Chromium's own sandbox cannot start inside another
   # one, so --no-sandbox leaves the job to this one. The keychain is out of reach, hence the stand-in for it.
   exec env -i HOME="$HOME" USER="${USER:-}" LOGNAME="${LOGNAME:-}" PATH=/usr/bin:/bin:/usr/sbin:/sbin TMPDIR="$(real "$temp")/" LANG="${LANG:-en_US.UTF-8}" \
